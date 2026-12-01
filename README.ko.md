@@ -197,7 +197,9 @@ launchd/            60초 LaunchAgent 템플릿
 
 - 현재(`Amperage`)는 macOS에서 부호 없는 64비트로 들어오므로, 방전 중에는 음수로 재해석.
 - `watts = |voltage × current|` — 직접 부하 측정.
-- `healthPct = 만충 용량 / 설계 용량` — 노화 지표.
+- `healthPct = 만충 용량 / 설계 용량` — 노화 지표(완충 기준).
+- `healthNominalPct = 공칭 충전 용량 / 설계 용량` — macOS 표시값과 비슷하지만 Apple의 계산식은 비공개(공칭 기준).
+- macOS 27에서는 mAh 값을 `BatteryData`에서 읽고 `capSrc: "BatteryData"`로 기록. mAh 자리에 퍼센트가 저장된 예전 기록(`rawMax` ≤ 100)은 읽을 때 mAh 계산에서 제외하며 파일은 바꾸지 않음.
 
 ### 의존성 / 권한
 

@@ -614,30 +614,47 @@ const fmtDur = sec => {                                     // 초 → "1일 3�
   return d ? `${d}일 ${h}시간` : h ? `${h}시간 ${m}분` : `${m}분`;
 };
 
-// 배터리 건강도(=최대 용량, rawMax/design)의 일별 추세 — 작은 선그래프.
+// 배터리 건강도의 일별 추세 — 기준이 다른 두 선을 함께 그린다.
+//   완충 기준 = rawMax/design(실선) · 공칭 기준 = nominal/design(점선, macOS 표시값과 비슷 — Apple 계산식은 비공개)
 // 노화는 몇 달에 걸쳐 나타나므로 며칠짜리 기록은 거의 평평(펌웨어 재보정 노이즈 ±수 mAh).
-function healthChartHTML(health) {
-  const hs = (health || []).filter(h => h.healthPct != null);
+// change = macOS 27에서 읽는 항목이 바뀐 시점: 세로선을 긋고 선도 끊는다(빈 기간을 잇지 않음).
+function healthChartHTML(health, change) {
+  const hs = (health || []).filter(h => h.healthPct != null || h.healthNominalPct != null);
   if (hs.length < 2) return '';
   const W = 240, H = 60, pL = 26, pR = 5, pT = 5, pB = 12;
-  const hp = hs.map(h => h.healthPct), lo0 = Math.min(...hp), hi0 = Math.max(...hp);
+  const hp = hs.flatMap(h => [h.healthPct, h.healthNominalPct]).filter(v => v != null);
+  const lo0 = Math.min(...hp), hi0 = Math.max(...hp);
   // 최소 스팬 8%p로 잡아 100% 부근 미세 변동이 급격해 보이지 않게 (실제 노화는 스팬을 키움)
   const mid = (lo0 + hi0) / 2, span = Math.max(8, (hi0 - lo0) * 3), yLo = mid - span / 2, yHi = mid + span / 2;
-  const d0 = hs[0].day, dr = Math.max(1, hs[hs.length - 1].day - d0);
+  const cur = hs[hs.length - 1];
+  const endT = change ? Math.max(cur.t, change.t) : cur.t, endDay = change ? Math.max(cur.day, change.day) : cur.day;
+  const d0 = hs[0].day, dr = Math.max(1, endDay - d0);
   const X = d => pL + (d - d0) / dr * (W - pL - pR);
   const Yv = v => pT + (1 - (v - yLo) / span) * (H - pT - pB);
-  const line = hs.map(h => `${X(h.day).toFixed(1)},${Yv(h.healthPct).toFixed(1)}`).join(' ');
-  const cur = hs[hs.length - 1], fdt = ts => { const d = new Date(ts * 1000); return `${d.getMonth() + 1}/${d.getDate()}`; };
+  const series = (key, color, dash) => {
+    const pts = hs.filter(h => h[key] != null);
+    const segs = change ? [pts.filter(h => h.t < change.t), pts.filter(h => h.t >= change.t)] : [pts];
+    return segs.map(sg => !sg.length ? '' : sg.length === 1
+      ? `<circle cx="${X(sg[0].day).toFixed(1)}" cy="${Yv(sg[0][key]).toFixed(1)}" r="1.8" fill="${color}"/>`   // 점 하나는 선으로 안 보이므로 점으로
+      : `<polyline points="${sg.map(h => `${X(h.day).toFixed(1)},${Yv(h[key]).toFixed(1)}`).join(' ')}" fill="none" stroke="${color}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"${dash ? ' stroke-dasharray="3 2"' : ''}/>`).join('');
+  };
+  const fdt = ts => { const d = new Date(ts * 1000); return `${d.getMonth() + 1}/${d.getDate()}`; };
   const yLab = v => `<text x="${pL - 3}" y="${(Yv(v) + 2.6).toFixed(1)}" text-anchor="end" class="hcAx">${v.toFixed(0)}</text>`;
   const ref100 = (100 >= yLo && 100 <= yHi) ? `<line x1="${pL}" y1="${Yv(100).toFixed(1)}" x2="${W - pR}" y2="${Yv(100).toFixed(1)}" class="hcRef"/>` : '';
-  return `<div class="hcHdr">건강도(최대 용량) 추세 <small>일별 · ${cur.rawMax ? `${cur.rawMax}mAh · ` : ''}${cur.healthPct}%</small></div>
+  const mark = change ? `<line x1="${X(change.day).toFixed(1)}" y1="${pT}" x2="${X(change.day).toFixed(1)}" y2="${H - pB}" class="hcChg"/>` : '';
+  const leg = [
+    cur.healthPct != null ? `<span><i class="hcKey"></i><span>완충 기준</span> ${cur.healthPct}%</span>` : '',
+    cur.healthNominalPct != null ? `<span><i class="hcKey nom"></i><span>공칭 기준</span> ${cur.healthNominalPct}%</span>` : '',
+    change ? `<span><i class="hcKey chg"></i>${fdt(change.t)} <span>macOS 27: 읽는 항목 변경</span></span>` : '',
+  ].join('');
+  return `<div class="hcHdr">건강도 추세 <small>일별</small></div>
     <svg class="hcSvg" viewBox="0 0 ${W} ${H}" width="100%">
       <line x1="${pL}" y1="${pT}" x2="${pL}" y2="${H - pB}" class="hcAx2"/>
-      ${ref100}${yLab(yHi)}${yLab(mid)}${yLab(yLo)}
-      <polyline points="${line}" fill="none" stroke="var(--accent)" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>
+      ${ref100}${mark}${yLab(yHi)}${yLab(mid)}${yLab(yLo)}
+      ${series('healthPct', 'var(--accent)', false)}${series('healthNominalPct', 'var(--hc-nominal)', true)}
       <text x="${pL}" y="${H - 2}" class="hcAx">${fdt(hs[0].t)}</text>
-      <text x="${W - pR}" y="${H - 2}" text-anchor="end" class="hcAx">${fdt(hs[hs.length - 1].t)}</text>
-    </svg>`;
+      <text x="${W - pR}" y="${H - 2}" text-anchor="end" class="hcAx">${fdt(endT)}</text>
+    </svg><div class="hcLeg">${leg}</div>`;
 }
 
 // ── 방전 예상: 현재 잔량 → 0% 까지를 과거 방전 속도로 투영 (직선 등속 + 구간별 곡선) ──
@@ -1096,9 +1113,10 @@ function updateHud(r) {
 
   // prominent Maximum Capacity (like macOS 배터리 성능) — big number + precise value
   const hb = document.getElementById('healthBig');
-  if (L && L.healthPct != null) {
-    const cap = Math.min(100, Math.round(L.healthPct));          // macOS caps display at 100%
-    hb.innerHTML = `🔋 최대 용량 <b>${cap}%</b><span class="hbsub">정밀 ${L.healthPct}% · ${L.cycles != null ? L.cycles + '사이클' : ''}</span>`;
+  if (L && (L.healthPct != null || L.healthNominalPct != null)) {
+    // two different bases, always labelled — never merged into one number
+    const one = (label, v) => v == null ? '' : `<span class="hbone"><span>${label}</span> <b>${v}%</b></span>`;
+    hb.innerHTML = `${one('완충 기준', L.healthPct)}${one('공칭 기준', L.healthNominalPct)}${L.cycles != null ? `<span class="hbsub">${L.cycles}사이클</span>` : ''}`;
     hb.hidden = false;
   } else { hb.hidden = true; }
 
@@ -1121,9 +1139,11 @@ function updateHud(r) {
       rows.push(['마지막 충전 이후', `${sc.knownStart ? '' : '≥ '}${fmtDur(sc.wallSec)} · ${fmtWhen(sc.unplugT * 1000)} 분리`]);
       rows.push(['그중 사용(켜짐)', fmtDur(sc.awakeSec)]);
     }
-    rows.push(['배터리 건강도', `${L.healthPct}%`]);
+    if (L.healthPct != null) rows.push(['건강도 (완충 기준)', `${L.healthPct}%`]);
+    if (L.healthNominalPct != null) rows.push(['건강도 (공칭 기준)', `${L.healthNominalPct}%`]);
     rows.push(['사이클', `${L.cycles}회`]);
-    rows.push(['만충 용량', `${L.rawMax} / ${L.design} mAh`]);
+    if (L.rawMax != null && L.design != null) rows.push(['만충 용량', `${L.rawMax} / ${L.design} mAh`]);
+    if (L.nominal != null && L.design != null) rows.push(['공칭 용량', `${L.nominal} / ${L.design} mAh`]);
     const d = state.detail;   // 팝오버에서 이관: 시리얼 · 설계 사이클 한도 (내 데이터에서만)
     if (d) {
       if (d.designCycleCount) rows.push(['설계 사이클 한도', `${+d.designCycleCount}회`]);
@@ -1133,7 +1153,7 @@ function updateHud(r) {
   rows.push(['기록 기간', `${r.spanDays}일 · ${r.sessions.length}방전세션`]);
   rows.push(['샘플 수', `${r.sampleCount.toLocaleString()}개`]);
   stats.innerHTML = rows.map(([k, v]) => `<dt>${k}</dt><dd${k === '기준 시각' ? ' id="asof"' : ''}>${v}</dd>`).join('');
-  document.getElementById('healthChart').innerHTML = healthChartHTML(r.health);
+  document.getElementById('healthChart').innerHTML = healthChartHTML(r.health, r.capChange);
   renderProjection();   // 방전 예상(직선+구간별 곡선) — 과거 방전 속도로 현재%→0% 투영
   renderChargeCard();   // 충전 예상(충전기 프로필·에너지 수지·macOS 3종) — 충전 중에만 표시
 
@@ -1676,12 +1696,16 @@ function renderHeatmap() {
   let health = '';
   if (hv.length > 1) {
     const hlo = Math.min(...hv), hhi = Math.max(...hv), HY = v => hy0 + hh - (hhi === hlo ? hh / 2 : (v - hlo) / (hhi - hlo) * hh);
-    const poly = periods.map((p, ci) => p.healthPct == null ? null : `${(gx + (ci + 0.5) * cw).toFixed(1)},${HY(p.healthPct).toFixed(1)}`).filter(Boolean).join(' ');
-    health = `<polyline points="${poly}" fill="none" stroke="#4dd0c0" stroke-width="1.3"/><text x="${pL - 5}" y="${(hy0 + 7).toFixed(1)}" text-anchor="end" fill="#4dd0c0" font-size="${big ? 10 : 8}">건강 ${hhi.toFixed(0)}%</text><text x="${pL - 5}" y="${(hy0 + hh).toFixed(1)}" text-anchor="end" fill="#4dd0c0" font-size="${big ? 10 : 8}">${hlo.toFixed(0)}%</text>`;
+    const segs = [[]];   // 건강도가 없는 기간은 잇지 않고 끊는다
+    periods.forEach((p, ci) => { if (p.healthPct == null) segs.push([]); else segs[segs.length - 1].push([(gx + (ci + 0.5) * cw).toFixed(1), HY(p.healthPct).toFixed(1)]); });
+    const poly = segs.filter(sg => sg.length).map(sg => sg.length === 1
+      ? `<circle cx="${sg[0][0]}" cy="${sg[0][1]}" r="1.6" fill="#4dd0c0"/>`
+      : `<polyline points="${sg.map(q => q.join(',')).join(' ')}" fill="none" stroke="#4dd0c0" stroke-width="1.3"/>`).join('');
+    health = `${poly}<text x="${pL - 5}" y="${(hy0 + 7).toFixed(1)}" text-anchor="end" fill="#4dd0c0" font-size="${big ? 10 : 8}">건강 ${hhi.toFixed(0)}%</text><text x="${pL - 5}" y="${(hy0 + hh).toFixed(1)}" text-anchor="end" fill="#4dd0c0" font-size="${big ? 10 : 8}">${hlo.toFixed(0)}%</text>`;
   }
   const mid = (lo + hi) / 2;   // legend gradient sampled from heatColor itself → always matches cells & metric direction
   const hgrad = `linear-gradient(90deg, ${heatColor(lo, lo, hi, state.delta)}, ${heatColor(mid, lo, hi, state.delta)}, ${heatColor(hi, lo, hi, state.delta)})`;
-  const legend = `<div class="hlegend"><span>${fmtVal(lo)}</span><i class="hbar" style="background:${hgrad}"></i><span>${fmtVal(hi)} ${metricUnit()}${state.delta ? ' Δ' : ''}</span><span class="hcov">불투명도=관측분량 · 셀 클릭=날짜 선택 · 청록선=건강도</span></div>`;
+  const legend = `<div class="hlegend"><span>${fmtVal(lo)}</span><i class="hbar" style="background:${hgrad}"></i><span>${fmtVal(hi)} ${metricUnit()}${state.delta ? ' Δ' : ''}</span><span class="hcov">불투명도=관측분량 · 셀 클릭=날짜 선택 · 청록선=건강도(완충 기준)</span></div>`;
   let inset = '';
   if (state.selectedPeriod) {
     const rows = bands.map(b => ({ b, v: valOf(byPB.get(state.selectedPeriod + '|' + b)) }));
@@ -2275,7 +2299,7 @@ function computeIntervalEnergy(t0, t1) {
   const powerOf = state.y === 'watts' ? wattValueOf : null;   // 현재 그래프 계열 (없으면 전력 적분 생략)
   const signed = isSignedY();
   let ws = 0, wsChg = 0, wsDis = 0, effSec = 0;               // 전력 적분 (watt-seconds)
-  let gWh = 0, capFirst = null, capLast = null, gEff = 0;     // 게이지 검산 (rawCap 쿨롱)
+  let gWh = 0, gMah = 0, gEff = 0;     // 게이지 검산 (rawCap 쿨롱)
   for (const run of r.runs) {
     const p = run.points;
     for (let i = 1; i < p.length; i++) {
@@ -2297,8 +2321,7 @@ function computeIntervalEnergy(t0, t1) {
       if (a.rawCap != null && b.rawCap != null && a.voltage > 0 && b.voltage > 0) {
         const [c0, c1] = ip(a.rawCap, b.rawCap), [v0, v1] = ip(a.voltage, b.voltage);
         gWh += (c1 - c0) / 1000 * (v0 + v1) / 2;   // Δ전하(Ah)×평균전압 = Wh (방전 시 rawCap↓ → 음수)
-        if (capFirst == null) capFirst = c0;
-        capLast = c1; gEff += dt;
+        gMah += c1 - c0; gEff += dt;               // 이어진 기록 안의 변화만 합산 — 공백을 건너뛴 차이는 Wh처럼 제외
       }
     }
   }
@@ -2307,8 +2330,8 @@ function computeIntervalEnergy(t0, t1) {
     hasPower: !!powerOf && effSec > 0,
     wh: ws / 3600, whChg: wsChg / 3600, whDis: wsDis / 3600,
     avgW: effSec > 0 ? ws / effSec : null, effSec,
-    gaugeWh: capFirst != null ? gWh : null,
-    gaugeMah: (capFirst != null && capLast != null) ? Math.round(capLast - capFirst) : null,
+    gaugeWh: gEff > 0 ? gWh : null,
+    gaugeMah: gEff > 0 ? Math.round(gMah) : null,
     gaugeSec: gEff,
     gapSec: Math.max(0, (t1 - t0) - Math.max(effSec, gEff)),
   };
@@ -2816,12 +2839,11 @@ function renderInsight() {
   const r = state.report;
   if (!r) { el.innerHTML = '<div class="icard">불러오는 중…</div>'; return; }
   const L = r.latest;
-  const cap = L && L.healthPct != null ? Math.min(100, Math.round(L.healthPct)) : null;
-  const aged = cap != null ? 100 - cap : null;
+  const h1 = L ? L.healthPct : null, h2 = L ? L.healthNominalPct : null;
   const e = avgRate(r.bucketsEarly), n = avgRate(r.bucketsRecent);
   const early = e ? (10 / e).toFixed(0) : null, recent = n ? (10 / n).toFixed(0) : null;
   el.innerHTML =
-    `<div class="icard big"><span class="ik">배터리 최대 용량</span><span class="iv">${cap != null ? cap + '%' : '–'}</span><span class="isub">노화 ${aged != null ? aged + '%p' : '–'}${L ? ' · ' + L.cycles + '사이클' : ''}</span></div>` +
+    `<div class="icard big"><span class="ik">건강도 (완충 기준)</span><span class="iv">${h1 != null ? h1 + '%' : '–'}</span><span class="isub">${h2 != null ? `<span>공칭 기준</span> ${h2}% · ` : ''}${L ? L.cycles + '사이클' : ''}</span></div>` +
     `<div class="icard"><span class="ik">10% 소모 시간 (초기→최근)</span><span class="iv">${early && recent ? `${early}→${recent}분` : '–'}</span><span class="isub">${early && recent ? (recent < early ? '점점 빨라짐' : '안정') : '데이터 더 필요'}</span></div>` +
     `<div class="icard drill" data-tab="trend"><span class="ik">왜 빨라졌나?</span><span class="iv">추세로 확인 →</span><span class="isub">부하(W) vs 노화(Wh/%) 분리해서 보기</span></div>` +
     `<div class="idrill"><button data-tab="3d">🧊 3D</button><button data-tab="speed">📊 속도</button><button data-tab="trend">📈 추세</button><button data-tab="settings">⚙ 설정</button></div>`;

@@ -43,6 +43,13 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 #hud h1 .help-link:hover { background: rgba(77,208,192,.15); }
 #healthChart { margin-top: 10px; }
 #healthChart:empty { display: none; }
+:root { --hc-nominal: #e0913a; }
+.hcChg { stroke: var(--dim); stroke-width: 1; stroke-dasharray: 1.5 1.5; }
+.hcLeg { display: flex; flex-wrap: wrap; gap: 2px 10px; color: var(--dim); font-size: 10px; }
+.hcKey { display: inline-block; width: 12px; border-top: 2px solid var(--accent); margin-right: 4px; vertical-align: middle; }
+.hcKey.nom { border-top: 2px dashed var(--hc-nominal); }
+.hcKey.chg { width: 0; height: 9px; border-top: 0; border-left: 1px dashed var(--dim); }
+.healthBig .hbone { margin-right: 10px; white-space: nowrap; }
 .hcHdr { color: var(--dim); font-size: 10px; font-weight: 600; margin-bottom: 3px; }
 .hcHdr small { font-weight: 400; opacity: .85; }
 .hcSvg { display: block; width: 100%; height: auto; }
@@ -369,7 +376,7 @@ html.trend-folded #buckets { bottom: 70px; max-height: calc(100vh - 86px); }
 /* prominent Maximum Capacity (macOS 배터리 성능 대응) */
 .healthBig { margin: 0 0 6px; font-size: 12px; color: var(--dim); display: flex; align-items: baseline; gap: 6px; }
 .healthBig b { font-size: 22px; font-weight: 700; color: var(--accent); line-height: 1; }
-.healthBig .hbsub { font-size: 11px; color: var(--dim); }
+.healthBig .hbsub { font-size: 11px; color: var(--dim); white-space: nowrap; }
 
 /* ============ UI style presets (설정 → 화면 스타일) — 1 기본 · 2 컴팩트 · 3 널찍 · 4 글래스 · 5 카드 ============ */
 /* ui-1 = default (no overrides). Each preset re-skins the four panels so kdr can compare and pick. */

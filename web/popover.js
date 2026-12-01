@@ -229,10 +229,14 @@ function statusRows(s) {
     ['배터리 온도', fmtTemp(s.tempC) + (s.smc ? ' <i class="ld"></i>' : '')],
   ];
 }
+// Two health figures on different bases, never merged: full-charge / design, and nominal / design
+// (close to what macOS shows; Apple doesn't publish its formula).
+function healthRows(s) {
+  const pctOf = v => v != null ? `${v}%` : '–';
+  return [['건강도 (완충 기준)', pctOf(s.healthPct)], ...(s.healthNominalPct != null ? [['건강도 (공칭 기준)', pctOf(s.healthNominalPct)]] : [])];
+}
 function rowsHealth(s) {
-  const rows = [
-    ['최대 용량(건강)', s.healthPct != null ? `${Math.min(100, Math.round(s.healthPct))}%` : '–'],
-  ];
+  const rows = healthRows(s);
   if (detail.condition) rows.push(['상태(컨디션)', esc(detail.condition)]);   // 건강 지표 옆에 배치
   rows.push(
     ['사이클', s.cycles != null ? `${s.cycles}회` : '–'],
@@ -668,14 +672,14 @@ function paint() {
       <div class="cards2">
         <div class="card"><div class="ct">${s.systemW != null ? '시스템 전력' : '전력'}</div><div class="cv">${s.systemW != null ? s.systemW.toFixed(1) : (s.watts != null ? s.watts.toFixed(1) : '–')}<small>W</small></div></div>
         <div class="card"><div class="ct">배터리 온도</div><div class="cv">${fmtTemp(s.tempC).replace(/ °[CF]/,'')}<small>°${resolveUnit()==='f'?'F':'C'}</small></div></div>
-        <div class="card"><div class="ct">건강</div><div class="cv">${s.healthPct != null ? Math.min(100, Math.round(s.healthPct)) : '–'}<small>%</small></div></div>
+        <div class="card"><div class="ct">건강도 (완충 기준)</div><div class="cv">${s.healthPct != null ? s.healthPct : '–'}<small>%</small></div></div>
         <div class="card"><div class="ct">사이클</div><div class="cv">${s.cycles ?? '–'}</div></div>
       </div>
       <div class="sec">전원</div>
       ${kvHTML(rowsPower(s))}
       <div class="leg">${powerLegend(s)}</div>
       <div class="sec">배터리</div>
-      ${kvHTML([...(detail.condition ? [['상태(컨디션)', esc(detail.condition)]] : []), ['만충 / 설계', (s.rawMax != null && s.design != null ? s.rawMax + ' / ' + s.design : '–') + ' mAh']])}`;
+      ${kvHTML([...healthRows(s).slice(1), ...(detail.condition ? [['상태(컨디션)', esc(detail.condition)]] : []), ['만충 / 설계', (s.rawMax != null && s.design != null ? s.rawMax + ' / ' + s.design : '–') + ' mAh']])}`;
   } else { // list (Stats-like dense)
     el.innerHTML =
       `<div class="hero">${batterySVG(pct, s)}<div><div class="big">${pctLbl}</div>${precSmall}

@@ -197,7 +197,9 @@ launchd/            60-second LaunchAgent template
 
 - Current (`Amperage`) arrives from macOS as unsigned 64-bit, so it's reinterpreted as negative during discharge.
 - `watts = |voltage × current|` — the direct load measurement.
-- `healthPct = full-charge capacity / design capacity` — the aging metric.
+- `healthPct = full-charge capacity / design capacity` — the aging metric (full-charge basis).
+- `healthNominalPct = nominal charge capacity / design capacity` — close to the macOS figure, but Apple does not publish its formula (nominal basis).
+- On macOS 27, mAh values come from `BatteryData` and are recorded with `capSrc: "BatteryData"`. Older records that stored a percent as mAh (`rawMax` ≤ 100) are excluded from mAh calculations on read; the file is not changed.
 
 ### Dependencies / permissions
 
