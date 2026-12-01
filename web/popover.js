@@ -235,9 +235,14 @@ function healthRows(s) {
   const pctOf = v => v != null ? `${v}%` : '–';
   return [['건강도 (완충 기준)', pctOf(s.healthPct)], ...(s.healthNominalPct != null ? [['건강도 (공칭 기준)', pctOf(s.healthNominalPct)]] : [])];
 }
+// macOS's condition verdict, plus Joule's separate low-capacity notice when it applies.
+function conditionRows() {
+  return [...(detail.condition ? [['macOS 배터리 상태', esc(detail.condition)]] : []),
+    ...(detail.lowCapacity ? [['Joule 용량 안내', '완충 기준 80% 미만']] : [])];
+}
 function rowsHealth(s) {
   const rows = healthRows(s);
-  if (detail.condition) rows.push(['상태(컨디션)', esc(detail.condition)]);   // 건강 지표 옆에 배치
+  rows.push(...conditionRows());   // 건강 지표 옆에 배치
   rows.push(
     ['사이클', s.cycles != null ? `${s.cycles}회` : '–'],
     ['만충 / 설계', (s.rawMax != null && s.design != null) ? `${s.rawMax} / ${s.design} mAh` : '–'],
@@ -679,7 +684,7 @@ function paint() {
       ${kvHTML(rowsPower(s))}
       <div class="leg">${powerLegend(s)}</div>
       <div class="sec">배터리</div>
-      ${kvHTML([...healthRows(s).slice(1), ...(detail.condition ? [['상태(컨디션)', esc(detail.condition)]] : []), ['만충 / 설계', (s.rawMax != null && s.design != null ? s.rawMax + ' / ' + s.design : '–') + ' mAh']])}`;
+      ${kvHTML([...healthRows(s).slice(1), ...conditionRows(), ['만충 / 설계', (s.rawMax != null && s.design != null ? s.rawMax + ' / ' + s.design : '–') + ' mAh']])}`;
   } else { // list (Stats-like dense)
     el.innerHTML =
       `<div class="hero">${batterySVG(pct, s)}<div><div class="big">${pctLbl}</div>${precSmall}

@@ -374,7 +374,7 @@ html.trend-folded #buckets { bottom: 70px; max-height: calc(100vh - 86px); }
 
 
 /* prominent Maximum Capacity (macOS 배터리 성능 대응) */
-.healthBig { margin: 0 0 6px; font-size: 12px; color: var(--dim); display: flex; align-items: baseline; gap: 6px; }
+.healthBig { margin: 0 0 6px; font-size: 12px; color: var(--dim); display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
 .healthBig b { font-size: 22px; font-weight: 700; color: var(--accent); line-height: 1; }
 .healthBig .hbsub { font-size: 11px; color: var(--dim); white-space: nowrap; }
 

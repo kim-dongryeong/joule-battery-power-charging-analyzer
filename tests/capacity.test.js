@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { readCapacity } from '../lib/battery.js';
+import { readCapacity, parseCondition, isLowCapacity } from '../lib/battery.js';
 import { readSamples, sanitizeCapacity, buildReport } from '../lib/report.js';
 import { chargeStats } from '../lib/chargeRates.js';
 import { buildSpans } from '../lib/bucketRates.js';
@@ -33,6 +33,20 @@ test('readCapacity: Intel은 최상위 mAh를 쓰고, 중첩된 dict의 같은 �
   assert.deepEqual([intel.rawCap, intel.rawMax, intel.healthPct], [3000, 5000, 83.3]);
   const nested = readCapacity('"BatteryData" = {"Life"={"FullChargeCapacity"=9999},"RemainingCapacity"=1000,"FullChargeCapacity"=4000}');
   assert.deepEqual([nested.rawCap, nested.rawMax], [1000, 4000]);
+});
+
+const spJson = v => JSON.stringify({ SPPowerDataType: [{ _name: 'sppower_ac_charger_information' },
+  { _name: 'spbattery_information', sppower_battery_health_info: { sppower_battery_cycle_count: 98, sppower_battery_health: v } }] });
+test('parseCondition: macOS 판정을 그대로 옮긴다', () => {
+  assert.equal(parseCondition(spJson('Good')), '정상');
+  for (const v of ['Fair', 'Poor', 'Check Battery']) assert.equal(parseCondition(spJson(v)), '서비스 권장');
+});
+test('parseCondition: 읽지 못했거나 모르는 값이면 정상이라고 하지 않는다', () => {
+  for (const bad of ['', 'not json', '{}', 'null', '{"SPPowerDataType":[]}', '{"SPPowerDataType":[null]}', spJson(undefined), spJson('Something New'), spJson('toString')])
+    assert.equal(parseCondition(bad), '확인할 수 없음', bad);
+});
+test('isLowCapacity: 80% 미만만 안내하고, 건강도를 모르면 안내하지 않는다', () => {
+  assert.deepEqual([79.9, 80, 95, null, undefined].map(isLowCapacity), [true, false, false, false, false]);
 });
 
 const rec = (t, pct, o = {}) => ({ t, pct, ac: false, charging: false, watts: 5, ...o });
