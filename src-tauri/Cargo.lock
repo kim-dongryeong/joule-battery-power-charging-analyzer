@@ -1727,7 +1727,7 @@ dependencies = [
 
 [[package]]
 name = "joule-desktop"
-version = "1.2.6"
+version = "1.2.7"
 dependencies = [
  "block2",
  "fontdue",
