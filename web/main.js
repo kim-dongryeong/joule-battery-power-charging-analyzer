@@ -2234,9 +2234,19 @@ function scheduleLive() {
 // example bar) changes only once the new report has arrived, so the label always matches the data.
 // The choice is never saved: a fresh viewer always starts with the user's own data.
 let wantSource = state.source, loadSeq = 0;
+// New users: while their log spans under 3 days, a small note points to the example data. Closing it
+// hides it for good. Uses real elapsed time, because spanDays is rounded down to whole days.
+const FEW_DATA_SEC = 3 * 86400;
+let fewDataOff = false;
+try { fewDataOff = localStorage.getItem('battFewDataOff') === '1'; } catch { /* ignore */ }
+function showFewData() {
+  const r = state.report;   // no runs → the empty screen already has the same button
+  return !fewDataOff && state.source === 'real' && !!(r && r.runs && r.runs.length) && r.lastT - r.firstT < FEW_DATA_SEC;
+}
 function syncSourceUI() {
   document.querySelectorAll('.seg[data-group="source"] button').forEach(b => b.classList.toggle('on', b.dataset.val === wantSource));
   document.getElementById('exampleBar').hidden = state.source === 'real';
+  document.getElementById('fewDataBar').hidden = !showFewData();
 }
 function setSource(src) {
   wantSource = src;
@@ -2600,8 +2610,13 @@ function drawOverlayVA() {
   });
 }
 
-// 빈 화면의 "예시 데이터 보기" · 예시 안내의 "내 데이터로 돌아가기" — 설정 스위치와 같은 동작
-for (const id of ['empty', 'exampleBar']) document.getElementById(id).addEventListener('click', e => {
+// 빈 화면·기록 적음 안내의 "예시 데이터 보기" · 예시 안내의 "내 데이터로 돌아가기" — 설정 스위치와 같은 동작
+document.querySelector('#fewDataBar [data-dismiss]').addEventListener('click', () => {
+  fewDataOff = true;
+  try { localStorage.setItem('battFewDataOff', '1'); } catch { /* hidden until reload */ }
+  syncSourceUI();
+});
+for (const id of ['empty', 'exampleBar', 'fewDataBar']) document.getElementById(id).addEventListener('click', e => {
   const b = e.target.closest('[data-source]'); if (b) setSource(b.dataset.source);
 });
 

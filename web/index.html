@@ -225,7 +225,9 @@
   <aside id="tip" hidden data-i18n></aside>
   <div id="empty" hidden data-i18n>아직 배터리 세션 데이터가 충분하지 않습니다.<br/>백그라운드 기록이 쌓이면 여기에 나타납니다.<br/><button class="btn" type="button" data-source="demo2">예시 데이터 보기</button></div>
   <!-- 예시 데이터를 보는 동안 항상 표시 — 본인 기록으로 착각하지 않게 (모든 레이아웃에서 보이도록 body 직속) -->
-  <div id="exampleBar" hidden data-i18n><div role="status"><span>예시 데이터를 보고 있습니다</span><button class="btn" type="button" data-source="real">내 데이터로 돌아가기</button></div></div>
+  <div id="exampleBar" class="topNote" hidden data-i18n><div role="status"><span>예시 데이터를 보고 있습니다</span><button class="btn" type="button" data-source="real">내 데이터로 돌아가기</button></div></div>
+  <!-- 기록이 3일 미만인 새 사용자용 안내 — 닫으면 다시 나오지 않음. #exampleBar와 동시에 보이지 않음 -->
+  <div id="fewDataBar" class="topNote" hidden data-i18n><div role="status"><span>아직 기록이 적습니다</span><button class="btn" type="button" data-source="demo2">예시 데이터 보기</button><button class="btn x" type="button" data-dismiss title="닫기">✕</button></div></div>
 
   <!-- 지표·방법 안내 — WKWebView(앱 창)는 target=_blank를 무시하므로 앱 내부 모달로 표시 -->
   <div id="helpModal" class="modal" hidden data-i18n>

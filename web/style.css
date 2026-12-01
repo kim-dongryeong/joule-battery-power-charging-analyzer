@@ -286,16 +286,19 @@ label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
   border-radius: 12px; padding: 20px 26px; line-height: 1.7; }
 #empty .btn { margin-top: 10px; }
 
-/* 예시 데이터 안내: 좌우 패널 사이 위쪽 가운데. 다른 패널(z 40)보다 위, 툴팁(50)·모달(200)보다 아래 */
-#exampleBar { position: fixed; z-index: 45; top: 16px; left: 352px; right: 280px; display: flex; justify-content: center; pointer-events: none; }
-#exampleBar[hidden] { display: none; }
-#exampleBar > div { pointer-events: auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 12px;
+/* 위쪽 안내(예시 데이터 · 기록 적음): 좌우 패널 사이 위쪽 가운데. 다른 패널(z 40)보다 위, 툴팁(50)·모달(200)보다 아래 */
+.topNote { position: fixed; z-index: 45; top: 16px; left: 352px; right: 280px; display: flex; justify-content: center; pointer-events: none; }
+.topNote[hidden] { display: none; }
+.topNote > div { pointer-events: auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 12px;
   padding: 7px 8px 7px 14px; font-weight: 600; background: var(--panel); backdrop-filter: blur(14px);
   border: 1px solid var(--accent); border-radius: 12px; }
-html.ui-3 #exampleBar { left: 404px; right: 320px; }
-html.single-view #exampleBar, html.lay-e #exampleBar { left: 16px; right: 16px; }
-html.lay-c #exampleBar { top: 62px; left: 260px; }
-@media (max-width: 900px) { html:not(.lay-c) #exampleBar { left: 16px; right: 16px; } }
+#fewDataBar > div { font-size: 12px; font-weight: 400; color: var(--dim); border-color: var(--line); padding: 5px 6px 5px 12px; }
+#fewDataBar .btn { padding: 4px 9px; }
+#fewDataBar .btn.x { padding: 4px 7px; color: var(--dim); }
+html.ui-3 .topNote { left: 404px; right: 320px; }
+html.single-view .topNote, html.lay-e .topNote { left: 16px; right: 16px; }
+html.lay-c .topNote { top: 62px; left: 260px; }
+@media (max-width: 900px) { html:not(.lay-c) .topNote { left: 16px; right: 16px; } }
 
 /* 기능 A — 내 충전기·보조배터리 통계 카드: #buckets(좌하단 고정 카드) 관례를 우하단에 복제.
    #panel(우상단 248px)·#buckets(좌하단)·#trendchart와 겹치지 않음. 내 데이터 전용(예시 데이터엔 hidden). */

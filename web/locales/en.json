@@ -488,6 +488,8 @@
   "?안내": "?Guide",
   "데이터": "Data",
   "예시 데이터 보기": "Show example data",
+  "아직 기록이 적습니다": "Not much data yet",
+  "닫기": "Close",
   "가상으로 만든 1년치 데이터를 보여줍니다. 실제 배터리 기록에는 영향이 없고, 뷰어를 새로 불러오면 내 데이터로 돌아갑니다.": "Shows a simulated year of data. Your real battery recording is not affected, and reloading the viewer returns to your data.",
   "예시 데이터를 보고 있습니다": "You are viewing example data",
   "내 데이터로 돌아가기": "Back to my data",

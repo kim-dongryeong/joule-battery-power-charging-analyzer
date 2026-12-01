@@ -131,7 +131,7 @@ macOS · Apple Silicon (Intel runs, core metrics only — see [Compatibility](#i
 npm start                     # viewer → http://localhost:4317   (= node bin/cli.js serve)
 ```
 
-The viewer always starts with your own data, which gets richer as recording accumulates. To see a simulated year of data, turn on **⚙ Viewer settings → Show example data**. If there is nothing to plot yet, the empty screen has a button for it too. Metric/version/delta/health (Wh/%) definitions are in the **? Help** panel top-right (`/help.html`).
+The viewer always starts with your own data, which gets richer as recording accumulates. To see a simulated year of data, turn on **⚙ Viewer settings → Show example data**. If there is nothing to plot yet, the empty screen has a button for it too, and while your recording spans less than 3 days a small note at the top does as well (once closed, it stays hidden). Metric/version/delta/health (Wh/%) definitions are in the **? Help** panel top-right (`/help.html`).
 
 ### Recording (on/off) and data location
 
