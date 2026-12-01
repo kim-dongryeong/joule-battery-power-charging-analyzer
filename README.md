@@ -128,11 +128,10 @@ macOS · Apple Silicon (Intel runs, core metrics only — see [Compatibility](#i
 ### Quick start
 
 ```bash
-node scripts/gen-demo2.js     # generate a showcase demo (see the 3D view immediately)
 npm start                     # viewer → http://localhost:4317   (= node bin/cli.js serve)
 ```
 
-Switch between **Demo 2 ✨ (showcase) ↔ Demo 1 ↔ My data** in the right-hand panel. "My data" gets richer as recording accumulates. Metric/version/delta/health (Wh/%) definitions are in the **? Help** panel top-right (`/help.html`).
+The viewer always starts with your own data, which gets richer as recording accumulates. To see a simulated year of data, turn on **⚙ Viewer settings → Show example data**. If there is nothing to plot yet, the empty screen has a button for it too. Metric/version/delta/health (Wh/%) definitions are in the **? Help** panel top-right (`/help.html`).
 
 ### Recording (on/off) and data location
 
@@ -144,7 +143,7 @@ node bin/cli.js record status   # is it running? how many samples so far?
 node bin/cli.js record off      # stop (= ./uninstall.sh; collected data is kept)
 ```
 
-- **Real data lives in one place**: `~/Library/Application Support/joule/samples.jsonl` (override with `JOULE_DATA`). npx, the standalone binary, and the Tauri app all read the **same report** from it. (The bundled `.jsonl` demos ship with the app as assets.)
+- **Real data lives in one place**: `~/Library/Application Support/joule/samples.jsonl` (override with `JOULE_DATA`). npx, the standalone binary, and the Tauri app all read the **same report** from it. (The example data is not shipped; it is generated the first time you view it.)
 - The recorder is idempotent — running it through all three packaging paths never produces duplicate data.
 
 ### Packaging
@@ -153,7 +152,7 @@ Same core, three wrappers — all three reuse this same web viewer.
 
 ```bash
 # ① npx / CLI  (requires Node)
-npx joule serve        # serve · sample · demo · demo2 · install · uninstall
+npx joule serve        # serve · sample · demo2 · install · uninstall
 node bin/cli.js help
 
 # ② standalone binary  (no Node required, compiled with Bun)
@@ -187,7 +186,7 @@ lib/battery.js      ioreg/pmset parsing (incl. two's-complement current)
 lib/report.js       JSONL → sessions + metrics (discharge rate, 100→90 time, health trend)
 server.js           static web + /api/report (zero dependencies)
 web/                Three.js 3D viewer
-scripts/gen-demo.js generates a physically consistent year of demo data
+scripts/gen-demo2.js generates a physically consistent year of example data
 launchd/            60-second LaunchAgent template
 ```
 

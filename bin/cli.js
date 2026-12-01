@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Universal entry — works via `npx joule <cmd>` AND as a bun-compiled single binary.
-//   serve (default) · sample · record on|off|status · demo · demo2
+//   serve (default) · sample · record on|off|status · demo2
 // serve/sample/record run in-process (so they work inside the compiled binary, no Node needed);
-// demo/demo2 shell out to Node (dev/npx only).
+// demo2 writes the example data the viewer shows (normally generated on first use).
 import path from 'node:path';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -11,7 +11,6 @@ import { spawnSync } from 'node:child_process';
 import { sample, applyLiveSMC } from '../lib/battery.js';
 import { startServer, resolveRoot, DEMO_VER } from '../server.js';
 import { userDataDir, samplesFile, appendSample } from '../lib/paths.js';
-import { generateDemoLines } from '../scripts/gen-demo.js';
 import { generateDemo2Lines } from '../scripts/gen-demo2.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));        // .../bin (dev) or virtual (compiled)
@@ -216,9 +215,8 @@ switch (cmd) {
     else smcdStatus();
     break;
   }
-  case 'demo':
   case 'demo2': {
-    const l = cmd === 'demo2' ? generateDemo2Lines() : generateDemoLines();
+    const l = generateDemo2Lines();
     // compiled binary: pkgRoot is the read-only virtual /$bunfs → write to the shared cache
     // (which the server's demoFile() also reads); dev/npm: write into the repo's data/.
     const dir = COMPILED ? path.join(userDataDir(), 'demo-cache') : path.join(pkgRoot, 'data');
@@ -238,7 +236,7 @@ switch (cmd) {
   record status     show whether recording is on + sample count
                     (설치된 Joule.app이 있다면 메뉴바 아이콘에서 켜고 끄는 걸 권장 — 표준 등록 · 설정 앱에 "Joule"로 표시)
   smcd on|off       앱이 꺼져 있어도 SMC 전력(0.5초 표본·1분 평균)+분당 기록을 유지하는 상주 데몬
-  demo | demo2      generate demo data (data/demo*.jsonl)                 [Node]
+  demo2             generate the example data ahead of time (optional)
 
   data (real samples): ${samplesFile()}
   npx joule serve      # or: ./joule serve  (compiled binary)`);

@@ -1,14 +1,14 @@
-// Runs the bucket-rate versions on demo + real data and prints how the versions diverge.
+// Runs the bucket-rate versions on example (demo2) or real data and prints how the versions diverge.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readSamples } from '../lib/report.js';
 import { analyzeRates } from '../lib/bucketRates.js';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
-const src = process.argv[2] || 'demo';
+const src = process.argv[2] || 'demo2';
 const level = process.argv[3] || 'pct';
 const period = process.argv[4] || 'day';
-const file = path.join(dir, '..', 'data', `${src === 'real' ? 'samples' : 'demo'}.jsonl`);
+const file = path.join(dir, '..', 'data', `${src === 'real' ? 'samples' : 'demo2'}.jsonl`);
 
 const r = analyzeRates(readSamples(file), { level, period });
 console.log(`\nsource=${src}  level=${level}  period=${period}  spans=${r.spans}  atoms=${r.atoms}  cells=${r.perCell.length}`);

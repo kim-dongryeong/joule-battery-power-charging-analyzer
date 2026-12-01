@@ -16,7 +16,6 @@ import { readLabels, setLabel, writeLabels } from './lib/chargerLabels.js';
 import { userDataDir, cacheDir, appendSample } from './lib/paths.js';
 import { applyLiveSMC } from './lib/battery.js';
 import * as measure from './lib/measure.js';
-import { generateDemoLines } from './scripts/gen-demo.js';
 import { generateDemo2Lines } from './scripts/gen-demo2.js';
 
 const MIME = {
@@ -44,19 +43,18 @@ function recordingOn() {
   return v;
 }
 
-// Demos are GENERATED on demand (deterministic) and cached — not shipped (keeps the app small).
+// The example data (source=demo2) is GENERATED on demand (deterministic) and cached — not shipped (keeps the app small).
 // If an older bundle still ships one next to the app, prefer that.
-// DEMO_VER busts the cache when the generators change — otherwise a stale cached demo
+// DEMO_VER busts the cache when the generator changes — otherwise a stale cached demo
 // would silently mask generator updates forever.
 export const DEMO_VER = 2;
-function demoFile(sp, assetDir) {
-  const name = sp === 'demo2' ? 'demo2.jsonl' : 'demo.jsonl';
-  const bundled = path.join(assetDir, name);
+function demoFile(assetDir) {
+  const bundled = path.join(assetDir, 'demo2.jsonl');
   if (fs.existsSync(bundled)) return bundled;
-  const cached = path.join(cacheDir(), `${sp === 'demo2' ? 'demo2' : 'demo'}.v${DEMO_VER}.jsonl`);
+  const cached = path.join(cacheDir(), `demo2.v${DEMO_VER}.jsonl`);
   if (!fs.existsSync(cached)) {
     fs.mkdirSync(cacheDir(), { recursive: true });
-    const lines = sp === 'demo2' ? generateDemo2Lines() : generateDemoLines();
+    const lines = generateDemo2Lines();
     fs.writeFileSync(cached, lines.join('\n') + '\n');
   }
   return cached;
@@ -186,7 +184,7 @@ function hostAllowed(req) {
 // The user's real samples live in the shared, writable user data dir — so every
 // packaging form (CLI · binary · app) shows the same report.
 const readSource = (sp, assetDir) => {
-  if (sp === 'demo' || sp === 'demo2') return readSamples(demoFile(sp, assetDir));
+  if (sp === 'demo2') return readSamples(demoFile(assetDir));
   const f = path.join(userDataDir(), 'samples.jsonl');
   return fs.existsSync(f) ? readSamples(f) : [];
 };
@@ -287,7 +285,7 @@ export function startServer({ root, port } = {}) {
         // '내 데이터'엔 지금 이 순간을 실시간 ioreg 한 점으로 덧붙인다. 1분 샘플러가 아직 안 찍은
         // 창(특히 자다 깬 직후 최대 1분)에도 그래프·HUD가 과거가 아니라 현재를 가리키게 하려는 것.
         // best-effort: 실시간 읽기가 실패해도 저장된 샘플만으로 정상 리포트를 반환한다.
-        if (source !== 'demo' && source !== 'demo2') {
+        if (source !== 'demo2') {
           try {
             const now = sample();
             const last = samples.length ? samples[samples.length - 1] : null;
@@ -331,7 +329,7 @@ export function startServer({ root, port } = {}) {
     }
 
     // 충전기 프로필별 충전 통계 + 계층 폴백 + 에너지 수지 ETA — 뷰어 충전 예상 카드/3D 충전선의 소스.
-    // 내 데이터 전용(데모엔 충전기 정보가 없음). 계산은 lib/chargeRates.js(테스트됨), 여기선 조립만.
+    // 내 데이터 전용(예시 데이터엔 충전기 정보가 없음). 계산은 lib/chargeRates.js(테스트됨), 여기선 조립만.
     if (url.pathname === '/api/charge-rates') {
       try {
         const level = url.searchParams.get('level') === 'pct' ? 'pct' : 'rawcap';
@@ -363,7 +361,7 @@ export function startServer({ root, port } = {}) {
       return;
     }
 
-    // 내 충전기·보조배터리 통계 — 뷰어 우하단 카드의 소스. 내 데이터 전용(데모엔 어댑터 필드가 없음).
+    // 내 충전기·보조배터리 통계 — 뷰어 우하단 카드의 소스. 내 데이터 전용(예시 데이터엔 어댑터 필드가 없음).
     // 집계는 lib/chargerStats.js(테스트됨), 여기선 캐시(30s — 전체 samples.jsonl을 훑으므로)+조립만.
     if (url.pathname === '/api/chargers') {
       try {

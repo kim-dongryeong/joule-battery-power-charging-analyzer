@@ -11,7 +11,6 @@
     "start": "node bin/cli.js serve",
     "serve": "node server.js",
     "sample": "node bin/sampler.js",
-    "demo": "node scripts/gen-demo.js",
     "demo2": "node scripts/gen-demo2.js",
     "build:binary": "bash scripts/build-binary.sh",
     "build:app": "bash scripts/build-app.sh",

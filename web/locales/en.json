@@ -2,6 +2,10 @@
   "_comment": "English translation. KEY = the Korean source string (verbatim, incl. · − × → units). Add a language: copy this file to web/locales/<code>.json, translate the VALUES (keep keys), add it to index.json. Missing keys fall back to Korean. _patterns = [regex, replacement] applied to interpolated strings (numbers+units) that can't be exact-keyed; ordered — phrases/ago-forms before bare units so words like 분석/분리 aren't broken.",
   "_patterns": [
     [
+      "\\(예시\\)",
+      "(example)"
+    ],
+    [
       "공백",
       "gap"
     ],
@@ -483,9 +487,12 @@
   "호버는 가장 가까운 실측 샘플에 스냅됩니다": "Hover snaps to the nearest actual sample",
   "?안내": "?Guide",
   "데이터": "Data",
-  "데모2 ✨": "Demo 2 ✨",
-  "데모1": "Demo 1",
-  "내 데이터": "My data",
+  "예시 데이터 보기": "Show example data",
+  "가상으로 만든 1년치 데이터를 보여줍니다. 실제 배터리 기록에는 영향이 없고, 뷰어를 새로 불러오면 내 데이터로 돌아갑니다.": "Shows a simulated year of data. Your real battery recording is not affected, and reloading the viewer returns to your data.",
+  "예시 데이터를 보고 있습니다": "You are viewing example data",
+  "내 데이터로 돌아가기": "Back to my data",
+  "아직 배터리 세션 데이터가 충분하지 않습니다.": "Not enough battery session data yet.",
+  "백그라운드 기록이 쌓이면 여기에 나타납니다.": "It will appear here as background recording builds up.",
   "세로축 (Y · 높이)": "Vertical axis (Y · height)",
   "배터리 %": "Battery %",
   "전력 W": "Power W",

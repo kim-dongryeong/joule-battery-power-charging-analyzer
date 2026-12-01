@@ -29,4 +29,4 @@ cp -R "$DIR/web" "$OUT/web"     # static viewer assets, read next to the executa
 echo
 echo "✅ built: $OUT/joule"
 echo "   ship $OUT/joule together with $OUT/web/ (and a data/ dir is created on first run)"
-echo "   try:  ($OUT/joule demo2 needs Node)  then  $OUT/joule serve  →  http://localhost:4317"
+echo "   try:  $OUT/joule serve  →  http://localhost:4317"

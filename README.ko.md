@@ -128,11 +128,10 @@ macOS · Apple Silicon (인텔도 실행되나 기본 지표만 — [호환성](
 ### 빠른 시작
 
 ```bash
-node scripts/gen-demo2.js     # 쇼케이스 데모 생성 (3D 뷰 즉시 확인)
 npm start                     # 뷰어 → http://localhost:4317   (= node bin/cli.js serve)
 ```
 
-오른쪽 패널에서 **Demo 2 ✨ (showcase) ↔ Demo 1 ↔ My data** 전환. "My data"는 기록이 쌓이면서 더 풍부해집니다. 메트릭/버전/델타/건강도(Wh/%) 정의는 우상단 **? Help** 패널(`/help.html`)을 참조하세요.
+뷰어는 항상 내 데이터로 시작하고, 기록이 쌓일수록 내용이 풍부해집니다. 가상으로 만든 1년치 데이터를 보려면 **⚙ 뷰어 설정 → 예시 데이터 보기**를 켜세요. 아직 그래프를 그릴 기록이 없으면 빈 화면의 버튼으로도 켤 수 있습니다. 메트릭/버전/델타/건강도(Wh/%) 정의는 우상단 **? Help** 패널(`/help.html`)을 참조하세요.
 
 ### 기록(시작/중지) 및 데이터 위치
 
@@ -144,7 +143,7 @@ node bin/cli.js record status   # 실행 중? 지금까지 샘플 개수?
 node bin/cli.js record off      # 중지 (= ./uninstall.sh; 수집 데이터 유지)
 ```
 
-- **실제 데이터 저장 위치**: `~/Library/Application Support/joule/samples.jsonl` (환경변수 `JOULE_DATA`로 변경 가능). npx, 독립 바이너리, Tauri 앱이 모두 **같은 리포트**를 읽습니다. (번들된 `.jsonl` 데모는 앱 자산으로 함께 배포)
+- **실제 데이터 저장 위치**: `~/Library/Application Support/joule/samples.jsonl` (환경변수 `JOULE_DATA`로 변경 가능). npx, 독립 바이너리, Tauri 앱이 모두 **같은 리포트**를 읽습니다. (예시 데이터는 앱에 포함하지 않고 처음 볼 때 생성)
 - 기록기는 멱등성 — 세 가지 패키징 경로를 모두 거쳐도 중복 데이터 생성 없음.
 
 ### 패키징
@@ -153,7 +152,7 @@ node bin/cli.js record off      # 중지 (= ./uninstall.sh; 수집 데이터 유
 
 ```bash
 # ① npx / CLI  (Node 필요)
-npx joule serve        # serve · sample · demo · demo2 · install · uninstall
+npx joule serve        # serve · sample · demo2 · install · uninstall
 node bin/cli.js help
 
 # ② 독립 바이너리  (Node 불필요, Bun으로 컴파일)
@@ -187,7 +186,7 @@ lib/battery.js      ioreg/pmset 파싱 (보수 표기 음수 전류 포함)
 lib/report.js       JSONL → 세션 + 메트릭 (방전율, 100→90 시간, 건강도 추세)
 server.js           정적 웹 + /api/report (의존성 없음)
 web/                Three.js 3D 뷰어
-scripts/gen-demo.js 물리적으로 일관성 있는 1년치 데모 데이터 생성
+scripts/gen-demo2.js 물리적으로 일관성 있는 1년치 예시 데이터 생성
 launchd/            60초 LaunchAgent 템플릿
 ```
 

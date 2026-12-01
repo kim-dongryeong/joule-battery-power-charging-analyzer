@@ -705,7 +705,7 @@ function chargeRatesByBand() {
   return m;
 }
 // 충전 구간별 %/min의 소스 결정 — 내 데이터면 서버의 충전기 프로필 통계(계층 폴백 적용,
-// /api/charge-rates)를 쓰고, 데모/미로드면 종전처럼 리포트 run에서 직접 뽑는다.
+// /api/charge-rates)를 쓰고, 예시/미로드면 종전처럼 리포트 run에서 직접 뽑는다.
 function chargeBands() {
   const cr = state.source === 'real' ? state.chargeRates : null;
   if (cr && cr.resolved && Object.keys(cr.resolved.byBand || {}).length) {
@@ -1132,7 +1132,7 @@ function updateHud(r) {
     const live = state.source === 'real';
     asofMs = Number.isFinite(ms) ? ms : null; asofLive = live;
     rows.push([`현재${live ? ' 🟢' : ''}`, `${L.pct}% · ${L.watts}W ${L.charging ? '⚡' : L.ac ? '🔌' : '🔋'}`]);
-    if (Number.isFinite(ms)) rows.push(['기준 시각', live ? `${fmtWhen(ms)} · ${agoText(ms)}` : `${fmtWhen(ms)} (데모)`]);
+    if (Number.isFinite(ms)) rows.push(['기준 시각', live ? `${fmtWhen(ms)} · ${agoText(ms)}` : `${fmtWhen(ms)} (예시)`]);
     if (L.lowPower != null) rows.push(['저전력 모드', L.lowPower ? '🟡 켜짐' : '꺼짐']);   // pmset lowpowermode
     const sc = r.sinceCharge;   // 마지막 전원분리 이후: 경과(잠자기 포함) + 그중 실사용(깨어있던)
     if (sc && !sc.onAC && sc.unplugT) {
@@ -1235,7 +1235,7 @@ function renderRates() {
 }
 
 // ---- 기능 A: 내 충전기·보조배터리 통계 (server: /api/chargers, 내 데이터 전용) --------------------
-// #buckets(좌하단)와 같은 고정 접이식 카드 관례를 우하단에 복제. 데모 소스엔 hidden(내 데이터만 의미 있음).
+// #buckets(좌하단)와 같은 고정 접이식 카드 관례를 우하단에 복제. 예시 데이터엔 hidden(내 데이터만 의미 있음).
 // 스키마 v2: 한 행 = 물리 충전기(모델). 같은 충전기라도 포트 분배로 계약(chargerKey)이 갈리는 경우
 // (예: Apple 듀얼포트 35W→27W→17W)는 lib/chargerStats.js가 이미 modelKey로 합쳐서 내려준다 —
 // 여기(뷰)는 모델 행 하나에 제공 메뉴(offeredMenu)·계약별 사용시간(profiles)·실측치 3줄만 그리면 된다.
@@ -1361,7 +1361,7 @@ function chgMeasuredLine(c) {
 function fitPanelForChargers() {
   const panel = document.getElementById('panel'), el = document.getElementById('chargers');
   if (!panel) return;
-  if (!el || el.hidden) { panel.style.maxHeight = ''; return; }   // 데모 소스: 카드 없음 → 기본 CSS(46vh 아님, calc(100vh-32px))로 복귀
+  if (!el || el.hidden) { panel.style.maxHeight = ''; return; }   // 예시 데이터: 카드 없음 → 기본 CSS(46vh 아님, calc(100vh-32px))로 복귀
   const gap = 8, margin = 16;
   const reserve = el.getBoundingClientRect().height + gap + margin;
   panel.style.maxHeight = Math.max(160, innerHeight - 32 - reserve) + 'px';
@@ -1401,7 +1401,7 @@ function chargerKeySetFor(modelKey) {
   const row = modelKey && chargerRowByModel(modelKey);
   return row ? new Set(row.chargerKeys || []) : null;
 }
-// 툴팁 어댑터 정보 영역에 끼울 "충전기: ⟨별명⟩ ⟨원표시명⟩" 한 줄. 매핑 실패/데모 소스면 빈 문자열(줄 생략).
+// 툴팁 어댑터 정보 영역에 끼울 "충전기: ⟨별명⟩ ⟨원표시명⟩" 한 줄. 매핑 실패/예시 데이터면 빈 문자열(줄 생략).
 function chargerNicknameRow(p) {
   if (state.source !== 'real' || p.adapterWnom == null) return '';
   const key = pointChargerKey(p);
@@ -1856,11 +1856,16 @@ function buildTrend3D(series) {
   }
 }
 
+let ratesSeq = 0;
 async function loadRates() {
+  const seq = ++ratesSeq;
+  let rates = null;
   try {
     const res = await fetch(`/api/rates?source=${state.source}&level=${state.rateLevel}&period=${state.period}&method=${state.powerMethod}`);
-    state.rates = await res.json();
-  } catch { state.rates = null; }
+    rates = await res.json();
+  } catch { /* rates stays null */ }
+  if (seq !== ratesSeq) return;   // a newer request (e.g. another source) owns the panel now
+  state.rates = rates;
   if (state.rates && state.rates.byBand && !state.rates.byBand.some(b => b.band === state.selectedBand)) {
     const best = [...state.rates.byBand].sort((a, b) => b.nDays - a.nDays)[0];   // default = band with most days
     state.selectedBand = best ? best.band : null;
@@ -2114,7 +2119,7 @@ function powerRowsHTML(p) {
   else if (p.ac && p.adapterVnom != null) rows.push(['충전 기술', p.adapterVnom >= 8 ? `USB-C PD 추정 (${p.adapterVnom.toFixed(0)}V 협상)` : 'USB-C 5V 추정 · 비-PD 가능']);
   if (p.adapterWnom != null) rows.push(['어댑터 · ioreg 공칭(계약)', sw(p.adapterWnom, p.adapterVnom, (p.adapterWnom && p.adapterVnom) ? p.adapterWnom / p.adapterVnom * 1000 : null, false)]);
   if (p.adapterW != null) rows.push(['어댑터 · SMC 실측 PDTR', sw(p.adapterW, p.dcInV, p.dcInA != null ? p.dcInA * 1000 : null, false)]);
-  const chgRow = chargerNicknameRow(p);   // (a) 별명 카드(기능 C)와 연결 — 매핑 실패/데모 소스면 빈 문자열
+  const chgRow = chargerNicknameRow(p);   // (a) 별명 카드(기능 C)와 연결 — 매핑 실패/예시 데이터면 빈 문자열
   return rows.map(([k, v]) => `<tr><td class="k">${k}</td><td>${v}</td></tr>`).join('') + chgRow;
 }
 
@@ -2211,7 +2216,7 @@ function restorePinnedMarker() {
 const emptyDefaultHTML = document.getElementById('empty').innerHTML;
 
 // The launchd sampler appends a new reading every 60s. Only '내 데이터' is live —
-// demos are fixed simulated logs — so poll only for source==='real', and only when the
+// the example is a fixed simulated log — so poll only for source==='real', and only when the
 // tab is visible. A ticker also refreshes the "N분 전" label between fetches.
 let liveTimer = null, tickTimer = null, asofMs = null, asofLive = false;
 function refreshAsOf() {                                   // update just the "기준 시각" cell, not the whole HUD
@@ -2225,40 +2230,67 @@ function scheduleLive() {
   tickTimer = setInterval(() => { if (!document.hidden) refreshAsOf(); }, 20000);  // tick the relative age
 }
 
+// state.source = the data actually ON SCREEN; wantSource = what was asked for. state.source (and the
+// example bar) changes only once the new report has arrived, so the label always matches the data.
+// The choice is never saved: a fresh viewer always starts with the user's own data.
+let wantSource = state.source, loadSeq = 0;
+function syncSourceUI() {
+  document.querySelectorAll('.seg[data-group="source"] button').forEach(b => b.classList.toggle('on', b.dataset.val === wantSource));
+  document.getElementById('exampleBar').hidden = state.source === 'real';
+}
+function setSource(src) {
+  wantSource = src;
+  syncSourceUI();
+  return load();
+}
+
 async function load() {
+  const src = wantSource, seq = ++loadSeq;
   // 최신 추적 판정은 fetch "이전" 창·스팬으로 (P0-4: 새 데이터 도착 후 판정하면 긴 공백에 추적을 잃음)
   const oldSp = state.report ? flatSpanNow() : null;
   const wasFollowing = oldSp ? FV.isFollowingEnd(state.flatWin, oldSp) : true;
   try {
-    const res = await fetch(`/api/report?source=${state.source}&level=${state.rateLevel}`);
+    const res = await fetch(`/api/report?source=${src}&level=${state.rateLevel}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    state.report = await res.json();
+    const report = await res.json();
+    if (seq !== loadSeq) return;             // a newer load() owns the screen — drop this late response
+    const switched = src !== state.source;
+    state.report = report;
+    if (switched) {                          // nothing tied to the old source's dates or rates carries over
+      state.source = src;
+      state.rates = null; ratesSeq++;
+      state.selectedPeriod = null; state.flatWin = null; state.pinnedT = null; state.highlightCharger = null;
+    }
     // 2D에서 끝(최신)을 보고 있었다면 "지금 기준 상대 위치"를 유지하며 Δ만큼 따라간다
     // (끝점 스냅 방식은 미래 패드로 팬해 둔 창을 매분 왼쪽으로 되돌렸음)
     if (_flatRangePending) {   // 첫 report: 이제 스팬을 알므로 기본/저장된 기간을 창으로 적용
       _flatRangePending = false;
       state.flatWin = FV.presetWindow(state.flatRange, null, flatSpanNow());
-    } else if (state.view === 'flat' && wasFollowing) state.flatWin = FV.followEnd(state.flatWin, flatSpanNow(), oldSp ? oldSp.max : null);
+    } else if (!switched && state.view === 'flat' && wasFollowing) state.flatWin = FV.followEnd(state.flatWin, flatSpanNow(), oldSp ? oldSp.max : null);
     document.getElementById('empty').innerHTML = emptyDefaultHTML;
   } catch (e) {
-    // keep the previous report on screen (don't clobber state with an error body);
-    // surface the failure instead of silently showing the old source's data
+    if (seq !== loadSeq) return;
+    // keep the previous report on screen (don't clobber state with an error body) and put the
+    // switch back to it, so a failed switch never labels one source's data as the other's
+    wantSource = state.source;
+    syncSourceUI();
     const el = document.getElementById('empty');
     el.hidden = false;
     el.innerHTML = `데이터를 불러오지 못했습니다 (${e.message}).<br/>서버가 실행 중인지 확인하고 다시 선택해 주세요.`;
     return;
   }
+  syncSourceUI();
   rebuild();
   loadRates();                 // per-band rate panel (concurrent)
   // 배터리 상세(시리얼·설계 사이클 한도) — 내 데이터에서만, 팝오버에서 뷰어로 이관
   if (state.source === 'real') {
-    fetch('/api/detail').then(res => res.ok ? res.json() : null).then(d => { state.detail = d; if (state.report) updateHud(state.report); }).catch(() => {});
+    fetch('/api/detail').then(res => res.ok ? res.json() : null).then(d => { if (state.source !== 'real') return; state.detail = d; if (state.report) updateHud(state.report); }).catch(() => {});
     // 충전기 프로필별 충전 통계 + 에너지 수지 — 충전 예상 카드/3D 충전선의 소스 (내 데이터 전용)
     fetch(`/api/charge-rates?level=${state.rateLevel}`).then(res => res.ok ? res.json() : null)
-      .then(cr => { state.chargeRates = cr; renderChargeCard(); drawProjection3D(); }).catch(() => {});
+      .then(cr => { if (state.source !== 'real') return; state.chargeRates = cr; renderChargeCard(); drawProjection3D(); }).catch(() => {});
     // 내 충전기·보조배터리 통계 카드 (기능 A, 내 데이터 전용) — 서버가 30s 캐시
     fetch('/api/chargers').then(res => res.ok ? res.json() : null)
-      .then(d => { state.chargers = d; renderChargers(); }).catch(() => {});
+      .then(d => { if (state.source !== 'real') return; state.chargers = d; renderChargers(); }).catch(() => {});
   } else {
     state.chargeRates = null; renderChargeCard(); if (state.detail) { state.detail = null; if (state.report) updateHud(state.report); }
     state.chargers = null; renderChargers();
@@ -2568,6 +2600,11 @@ function drawOverlayVA() {
   });
 }
 
+// 빈 화면의 "예시 데이터 보기" · 예시 안내의 "내 데이터로 돌아가기" — 설정 스위치와 같은 동작
+for (const id of ['empty', 'exampleBar']) document.getElementById(id).addEventListener('click', e => {
+  const b = e.target.closest('[data-source]'); if (b) setSource(b.dataset.source);
+});
+
 document.querySelectorAll('.seg').forEach(seg => {
   seg.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
@@ -2582,7 +2619,7 @@ document.querySelectorAll('.seg').forEach(seg => {
     seg.querySelectorAll('button').forEach(x => x.classList.remove('on'));
     b.classList.add('on');
     const group = seg.dataset.group, val = b.dataset.val;
-    if (group === 'source') { state.source = val; state.selectedPeriod = null; state.flatWin = null; state.pinnedT = null; state.highlightCharger = null; load(); }   // stale period keys don't cross sources · 2D 창은 소스별 epoch라 반드시 리셋(P0-3) · 충전기 modelKey도 소스별이라 함께 리셋
+    if (group === 'source') { setSource(val); }
     else if (group === 'ui') { applyUI(val); }
     else if (group === 'layout') { applyLayout(val); }
     else if (group === 'view') { setView(val); }

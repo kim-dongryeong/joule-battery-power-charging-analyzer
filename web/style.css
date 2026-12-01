@@ -284,9 +284,21 @@ label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
 #empty { position: fixed; z-index: 15; left: 50%; top: 52%; transform: translate(-50%,-50%);
   text-align: center; color: var(--dim); background: var(--panel); border: 1px solid var(--line);
   border-radius: 12px; padding: 20px 26px; line-height: 1.7; }
+#empty .btn { margin-top: 10px; }
+
+/* 예시 데이터 안내: 좌우 패널 사이 위쪽 가운데. 다른 패널(z 40)보다 위, 툴팁(50)·모달(200)보다 아래 */
+#exampleBar { position: fixed; z-index: 45; top: 16px; left: 352px; right: 280px; display: flex; justify-content: center; pointer-events: none; }
+#exampleBar[hidden] { display: none; }
+#exampleBar > div { pointer-events: auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 12px;
+  padding: 7px 8px 7px 14px; font-weight: 600; background: var(--panel); backdrop-filter: blur(14px);
+  border: 1px solid var(--accent); border-radius: 12px; }
+html.ui-3 #exampleBar { left: 404px; right: 320px; }
+html.single-view #exampleBar, html.lay-e #exampleBar { left: 16px; right: 16px; }
+html.lay-c #exampleBar { top: 62px; left: 260px; }
+@media (max-width: 900px) { html:not(.lay-c) #exampleBar { left: 16px; right: 16px; } }
 
 /* 기능 A — 내 충전기·보조배터리 통계 카드: #buckets(좌하단 고정 카드) 관례를 우하단에 복제.
-   #panel(우상단 248px)·#buckets(좌하단)·#trendchart와 겹치지 않음. 내 데이터 전용(demo/demo2엔 hidden). */
+   #panel(우상단 248px)·#buckets(좌하단)·#trendchart와 겹치지 않음. 내 데이터 전용(예시 데이터엔 hidden). */
 #chargers { position: fixed; z-index: 10; right: 16px; bottom: 16px; padding: 12px 14px; box-sizing: border-box;
   background: var(--panel); backdrop-filter: blur(14px); border: 1px solid var(--line); border-radius: 14px;
   width: 340px; max-height: 46vh; overflow-y: auto; overscroll-behavior: contain; }
