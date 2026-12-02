@@ -21,7 +21,9 @@ case "${1:-host}" in
   arm64) BT=bun-darwin-arm64 ;;
   *)     BT=bun ;;
 esac
-rm -rf "$OUT"; mkdir -p "$OUT/data"
+# dist/ 전체를 지우지 않는다 — release.sh가 dist/release-<버전>/에 배포 파일을 두기 때문.
+# 이 스크립트의 결과물만 지운다(남겨 두면 cp -R이 dist/web/web을 만들고, 소스에서 지운 웹 파일이 남는다).
+rm -rf "$OUT/joule" "$OUT/web"; mkdir -p "$OUT/data"
 echo "▶ compiling bin/cli.js ($BT) → $OUT/joule"
 # bun --compile은 실행한 폴더에 ~59MB `.<hex>-00000000.bun-build` 임시 파일을 남긴다 → 빈 임시 폴더에서 실행하고 지운다.
 BUNTMP="$(mktemp -d "${TMPDIR:-/tmp}/joule-bun.XXXXXX")"
