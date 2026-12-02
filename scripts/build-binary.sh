@@ -23,7 +23,10 @@ case "${1:-host}" in
 esac
 rm -rf "$OUT"; mkdir -p "$OUT/data"
 echo "▶ compiling bin/cli.js ($BT) → $OUT/joule"
-bun build "$DIR/bin/cli.js" --compile --minify --target="$BT" --outfile "$OUT/joule"
+# bun --compile은 실행한 폴더에 ~59MB `.<hex>-00000000.bun-build` 임시 파일을 남긴다 → 빈 임시 폴더에서 실행하고 지운다.
+BUNTMP="$(mktemp -d "${TMPDIR:-/tmp}/joule-bun.XXXXXX")"
+rc=0; ( cd "$BUNTMP" && bun build "$DIR/bin/cli.js" --compile --minify --target="$BT" --outfile "$OUT/joule" ) || rc=$?
+rm -rf "$BUNTMP"; [ "$rc" = 0 ] || exit "$rc"
 cp -R "$DIR/web" "$OUT/web"     # static viewer assets, read next to the executable
 
 echo

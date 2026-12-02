@@ -15,6 +15,16 @@ need bun "brew install bun"; need cargo "https://rustup.rs"; need tauri "npm i -
 BINDIR="$DIR/src-tauri/binaries"; mkdir -p "$BINDIR"
 [ -f "$DIR/src-tauri/icons/icon.icns" ] || echo "  ! icons missing — (cd src-tauri && tauri icon /path/to/icon.png)"
 
+# bun --compile(1.3.x, arm64 타깃)은 실행한 폴더에 ~59MB `.<hex>-00000000.bun-build` 임시 파일을 남긴다.
+# 레포 루트에서 돌리면 빌드마다 하나씩 쌓여 211개·12GiB가 된 적이 있다(2026-12-02) → 빈 임시 폴더에서 실행하고 지운다.
+bun_compile() { # <bun-target> <outfile>
+  local tmp rc=0
+  tmp="$(mktemp -d "${TMPDIR:-/tmp}/joule-bun.XXXXXX")"
+  ( cd "$tmp" && bun build "$DIR/bin/cli.js" --compile --minify --target="$1" --outfile "$2" ) || rc=$?
+  rm -rf "$tmp"
+  return "$rc"
+}
+
 build_one() { # <triple> <bun-target>
   local triple="$1" bt="$2"
   # 로드된 빌드 식별: 버전(semver, tauri.conf.json/package.json)=사람용 이정표, 이 커밋 짧은 해시(+미커밋
@@ -24,7 +34,7 @@ build_one() { # <triple> <bun-target>
   [ -n "$(git -C "$DIR" status --porcelain 2>/dev/null)" ] && dirty="-dirty"
   printf '{"hash":"%s%s","builtAt":"%s"}\n' "$hash" "$dirty" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$DIR/web/build.json"
   echo "▶ [$triple] sidecar"
-  bun build "$DIR/bin/cli.js" --compile --minify --target="$bt" --outfile "$BINDIR/joule-$triple"
+  bun_compile "$bt" "$BINDIR/joule-$triple"
   chmod +x "$BINDIR/joule-$triple"
   echo "▶ [$triple] smcd (앱 없이도 SMC 발행·분당 기록 유지하는 상주 데몬)"
   ( cd "$DIR/native/smcd" && cargo build --release --target "$triple" )
