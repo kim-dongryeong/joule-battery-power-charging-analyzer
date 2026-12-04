@@ -55,9 +55,11 @@ export function applyI18n(root) {
   applying = true;   // guard so our own DOM writes don't re-trigger the observer into extra work
   try {
     for (const scope of scopes) {
-      for (const el of [scope, ...scope.querySelectorAll('[title]')]) {
-        const o = el.getAttribute && el.getAttribute('title');
-        if (o && dict[o.trim()]) el.setAttribute('title', dict[o.trim()]);
+      for (const el of [scope, ...scope.querySelectorAll('[title], [aria-label], [placeholder]')]) {
+        for (const attr of ['title', 'aria-label', 'placeholder']) {   // 화면에 안 보이는 aria-label도 번역(음성 안내)
+          const o = el.getAttribute && el.getAttribute(attr);
+          if (o && dict[o.trim()]) el.setAttribute(attr, dict[o.trim()]);
+        }
       }
       const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
       const nodes = []; let n;

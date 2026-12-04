@@ -154,10 +154,12 @@ define_class!(
                 .to_string();
                 if category_id == Alert::Low.category_id() {
                     clear_alert_cfg(Alert::Low);
-                    post_plain("알림을 껐어요", "배터리 부족 알림을 껐습니다 — 메뉴바 설정에서 다시 켤 수 있어요.");
+                    if crate::i18n::english() { post_plain("Notification turned off", "Low-battery alerts are off — you can turn them back on in the menu-bar settings."); }
+                    else { post_plain("알림을 껐어요", "배터리 부족 알림을 껐습니다 — 메뉴바 설정에서 다시 켤 수 있어요."); }
                 } else if category_id == Alert::High.category_id() {
                     clear_alert_cfg(Alert::High);
-                    post_plain("알림을 껐어요", "충전 완료 알림을 껐습니다 — 메뉴바 설정에서 다시 켤 수 있어요.");
+                    if crate::i18n::english() { post_plain("Notification turned off", "Charge-complete alerts are off — you can turn them back on in the menu-bar settings."); }
+                    else { post_plain("알림을 껐어요", "충전 완료 알림을 껐습니다 — 메뉴바 설정에서 다시 켤 수 있어요."); }
                 }
             }
             completion_handler.call(());
@@ -176,7 +178,7 @@ fn build_action() -> Retained<UNNotificationAction> {
     unsafe {
         UNNotificationAction::actionWithIdentifier_title_options(
             &ns(ACTION_DISABLE),
-            &ns("이 알림 끄기"),
+            &ns(crate::i18n::l("이 알림 끄기", "Turn off this alert")),
             UNNotificationActionOptions::empty(), // background action — does not foreground the app
         )
     }
@@ -201,6 +203,17 @@ fn build_category(cat_id: &str) -> Retained<UNNotificationCategory> {
 // UN_USABLE, which this sets.
 fn has_bundle_id() -> bool {
     unsafe { NSBundle::mainBundle().bundleIdentifier() }.is_some()
+}
+
+// 언어가 바뀌면 알림의 "이 알림 끄기" 버튼 문구도 바꿔야 해서 카테고리를 다시 등록한다(main.rs 틱커가 호출).
+pub fn refresh_categories() {
+    if !UN_USABLE.load(Ordering::Relaxed) { return; }
+    let center = unsafe { UNUserNotificationCenter::currentNotificationCenter() };
+    let categories = NSSet::from_retained_slice(&[
+        build_category(Alert::Low.category_id()),
+        build_category(Alert::High.category_id()),
+    ]);
+    center.setNotificationCategories(&categories);
 }
 
 pub fn init() {

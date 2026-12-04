@@ -9,6 +9,7 @@ mod smc;
 mod power;
 mod smapp;
 mod unnotify;
+mod i18n;
 
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -117,8 +118,24 @@ fn recording_on() -> bool {
     matches!(smapp::sm_status(SAMPLER_PLIST), smapp::STATUS_ENABLED | smapp::STATUS_REQUIRES_APPROVAL)
 }
 
+// 메뉴바 메뉴 항목 문구(언어별). on = 기록 켜짐 여부(rec_toggle에서만 씀).
+fn menu_text(id: &str, on: bool) -> &'static str {
+    let en = i18n::english();
+    match (id, en) {
+        ("open", false) => "Joule 분석 리포트 열기", ("open", true) => "Open Joule Analysis Report",
+        ("settings", false) => "설정 열기…", ("settings", true) => "Open Settings…",
+        ("rec_toggle", false) => if on { "배터리 기록 중지" } else { "배터리 기록 시작" },
+        ("rec_toggle", true) => if on { "Stop Battery Recording" } else { "Start Battery Recording" },
+        ("check_update", false) => "업데이트 확인…", ("check_update", true) => "Check for Updates…",
+        ("login_toggle", false) => "로그인 시 Joule 열기", ("login_toggle", true) => "Open Joule at Login",
+        ("quit", false) => "앱 종료 (기록은 계속됨)", ("quit", true) => "Quit (recording continues)",
+        _ => "",
+    }
+}
+
 fn status_text(on: bool) -> &'static str {
-    if on { "🟢 배터리 기록: 켜짐 (백그라운드 · 앱과 무관)" } else { "⚪ 배터리 기록: 꺼짐" }
+    if on { i18n::l("🟢 배터리 기록: 켜짐 (백그라운드 · 앱과 무관)", "🟢 Battery recording: on (background · independent of the app)") }
+    else { i18n::l("⚪ 배터리 기록: 꺼짐", "⚪ Battery recording: off") }
 }
 
 // Register/unregister the bundle-embedded sampler agent via SMAppService (was: shell out to the
@@ -260,9 +277,14 @@ fn ensure_services() {
 
 // First-run consent via a native macOS dialog (osascript — no extra plugin/permission needed).
 fn ask_consent() -> bool {
-    let script = "display dialog \"배터리 방전을 60초마다 자동 기록할까요?\n\n· 로그인 시 자동 시작, 백그라운드(거의 0% CPU)\n· 데이터는 이 맥에만 저장됩니다\n\n메뉴바 아이콘에서 언제든 켜고 끌 수 있어요.\" with title \"Joule\" buttons {\"나중에\", \"기록 켜기\"} default button \"기록 켜기\"";
-    match Sh::new("osascript").args(["-e", script]).output() {
-        Ok(o) => String::from_utf8_lossy(&o.stdout).contains("기록 켜기"),
+    let (msg, later, yes) = if i18n::english() {
+        ("Record battery discharge automatically every 60 seconds?\n\n· Starts at login, runs in the background (almost 0% CPU)\n· Data stays on this Mac only\n\nYou can turn it on or off anytime from the menu-bar icon.", "Later", "Turn on recording")
+    } else {
+        ("배터리 방전을 60초마다 자동 기록할까요?\n\n· 로그인 시 자동 시작, 백그라운드(거의 0% CPU)\n· 데이터는 이 맥에만 저장됩니다\n\n메뉴바 아이콘에서 언제든 켜고 끌 수 있어요.", "나중에", "기록 켜기")
+    };
+    let script = format!("display dialog \"{msg}\" with title \"Joule\" buttons {{\"{later}\", \"{yes}\"}} default button \"{yes}\"");
+    match Sh::new("osascript").args(["-e", &script]).output() {
+        Ok(o) => String::from_utf8_lossy(&o.stdout).contains(yes),
         Err(_) => false,
     }
 }
@@ -271,33 +293,39 @@ fn ask_consent() -> bool {
 // GitHub 릴리스의 latest.json을 확인 → 새 버전이면 네이티브 다이얼로그로 물어보고
 // .app.tar.gz를 받아 서명 검증 후 교체 → 재시작. Stats/BTT의 Sparkle 흐름과 동일.
 // manual=true(메뉴에서 직접 확인)일 때만 "최신 버전" / 오류도 알려준다.
+fn upd_title() -> &'static str { i18n::l("Joule 업데이트", "Joule Update") }
 fn check_updates(app: AppHandle, manual: bool) {
     tauri::async_runtime::spawn(async move {
         use tauri_plugin_updater::UpdaterExt;
         let updater = match app.updater() {
             Ok(u) => u,
-            Err(e) => { if manual { notify("Joule 업데이트", &format!("업데이터 초기화 실패: {e}")); } return; }
+            Err(e) => { if manual { notify(upd_title(), &format!("{}: {e}", i18n::l("업데이터 초기화 실패", "Couldn't start the updater"))); } return; }
         };
         match updater.check().await {
             Ok(Some(update)) => {
                 let ver = update.version.clone();
                 let asked = tauri::async_runtime::spawn_blocking(move || {
+                    let (msg, later, yes) = if i18n::english() {
+                        (format!("Joule v{ver} is available.\n\nDownload it now and replace this version automatically? (takes a few seconds)"), "Later", "Update")
+                    } else {
+                        (format!("Joule 새 버전 v{ver}이 나왔어요.\n\n지금 받아서 자동으로 교체할까요? (몇 초면 끝나요)"), "나중에", "업데이트")
+                    };
                     let script = format!(
-                        "display dialog \"Joule 새 버전 v{ver}이 나왔어요.\n\n지금 받아서 자동으로 교체할까요? (몇 초면 끝나요)\" with title \"Joule 업데이트\" buttons {{\"나중에\", \"업데이트\"}} default button \"업데이트\"");
+                        "display dialog \"{msg}\" with title \"{}\" buttons {{\"{later}\", \"{yes}\"}} default button \"{yes}\"", upd_title());
                     Sh::new("osascript").args(["-e", &script]).output()
-                        .map(|o| String::from_utf8_lossy(&o.stdout).contains("업데이트")).unwrap_or(false)
+                        .map(|o| String::from_utf8_lossy(&o.stdout).contains(&format!("button returned:{yes}"))).unwrap_or(false)
                 }).await.unwrap_or(false);
                 if !asked { return; }
                 match update.download_and_install(|_, _| {}, || {}).await {
                     Ok(()) => {
-                        notify("Joule 업데이트", "설치 완료 — 앱을 다시 시작합니다.");
+                        notify(upd_title(), i18n::l("설치 완료 — 앱을 다시 시작합니다.", "Installed — restarting the app."));
                         app.restart();
                     }
-                    Err(e) => notify("Joule 업데이트", &format!("설치 실패: {e}")),
+                    Err(e) => notify(upd_title(), &format!("{}: {e}", i18n::l("설치 실패", "Install failed"))),
                 }
             }
-            Ok(None) => { if manual { notify("Joule 업데이트", "지금이 최신 버전이에요."); } }
-            Err(e) => { if manual { notify("Joule 업데이트", &format!("확인 실패: {e}")); } }
+            Ok(None) => { if manual { notify(upd_title(), i18n::l("지금이 최신 버전이에요.", "You're on the latest version.")); } }
+            Err(e) => { if manual { notify(upd_title(), &format!("{}: {e}", i18n::l("확인 실패", "Check failed"))); } }
         }
     });
 }
@@ -345,8 +373,8 @@ fn notify_alert(kind: unnotify::Alert, title: &str, body: &str) {
 // Long-form ETA for notification bodies, e.g. "1시간 20분" / "45분"; "" when unknown.
 fn fmt_eta(min: Option<i64>) -> String {
     match min {
-        Some(m) if m > 0 && m >= 60 => format!("{}시간 {}분", m / 60, m % 60),
-        Some(m) if m > 0 => format!("{m}분"),
+        Some(m) if m > 0 && m >= 60 => if i18n::english() { format!("{}h {}m", m / 60, m % 60) } else { format!("{}시간 {}분", m / 60, m % 60) },
+        Some(m) if m > 0 => if i18n::english() { format!("{m} min") } else { format!("{m}분") },
         _ => String::new(),
     }
 }
@@ -397,22 +425,35 @@ fn sample_smc(
 fn notify_check(l: &live::Live, cfg: &live::Cfg, low: &mut bool, crit: &mut bool, high: &mut bool) {
     let pct = l.pct.round() as i64;
     let eta = fmt_eta(l.time_min);
+    let en = i18n::english();
     let low_t = cfg.low_pct as f64;    // 0 = off
     let high_t = cfg.high_pct as f64;  // 0 = off
     if l.discharging {
         *high = false;
-        let left = if eta.is_empty() { String::new() } else { format!(" (약 {eta} 남음)") };
+        let left = if eta.is_empty() { String::new() } else if en { format!(" (about {eta} left)") } else { format!(" (약 {eta} 남음)") };
         // "매우 부족" is a hard floor at 10% (or the user's low threshold if they set it below 10).
         let crit_t = low_t.min(10.0);
         if low_t > 0.0 {
-            if l.pct <= crit_t && !*crit { notify_alert(unnotify::Alert::Low, "배터리 매우 부족", &format!("{pct}% 남음{left} — 지금 충전하세요")); *crit = true; *low = true; }
-            else if l.pct <= low_t && !*low { notify_alert(unnotify::Alert::Low, "배터리 부족", &format!("{pct}% 남음{left} — 곧 충전하세요")); *low = true; }
+            if l.pct <= crit_t && !*crit {
+                if en { notify_alert(unnotify::Alert::Low, "Battery critically low", &format!("{pct}% left{left} — charge now")); }
+                else { notify_alert(unnotify::Alert::Low, "배터리 매우 부족", &format!("{pct}% 남음{left} — 지금 충전하세요")); }
+                *crit = true; *low = true;
+            }
+            else if l.pct <= low_t && !*low {
+                if en { notify_alert(unnotify::Alert::Low, "Battery low", &format!("{pct}% left{left} — charge soon")); }
+                else { notify_alert(unnotify::Alert::Low, "배터리 부족", &format!("{pct}% 남음{left} — 곧 충전하세요")); }
+                *low = true;
+            }
         }
         if l.pct > low_t + 5.0 { *low = false; *crit = false; }   // hysteresis: re-arm above threshold
     } else if l.charging {
         *low = false; *crit = false;
-        let full = if eta.is_empty() { String::new() } else { format!(" (완충까지 약 {eta})") };
-        if high_t > 0.0 && l.pct >= high_t && !*high { notify_alert(unnotify::Alert::High, &format!("충전 {}% 도달", high_t as i64), &format!("배터리 수명을 위해 뽑아도 좋아요{full}")); *high = true; }
+        let full = if eta.is_empty() { String::new() } else if en { format!(" (about {eta} to full)") } else { format!(" (완충까지 약 {eta})") };
+        if high_t > 0.0 && l.pct >= high_t && !*high {
+            if en { notify_alert(unnotify::Alert::High, &format!("Charged to {}%", high_t as i64), &format!("You can unplug to help battery lifespan{full}")); }
+            else { notify_alert(unnotify::Alert::High, &format!("충전 {}% 도달", high_t as i64), &format!("배터리 수명을 위해 뽑아도 좋아요{full}")); }
+            *high = true;
+        }
         if l.pct < high_t - 5.0 { *high = false; }
     } else {
         // AC idle / full / on-hold — reset the LOW side (we're plugged) but keep HIGH sticky so
@@ -493,15 +534,15 @@ fn main() {
             // Recording (launchd) is INDEPENDENT of the app — quitting the app never stops it.
             let recording = recording_on();
             let status = MenuItem::with_id(app, "status", status_text(recording), false, None::<&str>)?;
-            let open = MenuItem::with_id(app, "open", "Joule 분석 리포트 열기", true, None::<&str>)?;
+            let open = MenuItem::with_id(app, "open", menu_text("open", false), true, None::<&str>)?;
             // all display/menu-bar/alert settings now live in the popover's settings panel (gear)
-            let settings_item = MenuItem::with_id(app, "settings", "설정 열기…", true, None::<&str>)?;
+            let settings_item = MenuItem::with_id(app, "settings", menu_text("settings", false), true, None::<&str>)?;
             // one recording item that toggles (was separate 시작/중지 — no need for both)
-            let rec_item = MenuItem::with_id(app, "rec_toggle", if recording { "배터리 기록 중지" } else { "배터리 기록 시작" }, true, None::<&str>)?;
-            let update_item = MenuItem::with_id(app, "check_update", "업데이트 확인…", true, None::<&str>)?;
+            let rec_item = MenuItem::with_id(app, "rec_toggle", menu_text("rec_toggle", recording), true, None::<&str>)?;
+            let update_item = MenuItem::with_id(app, "check_update", menu_text("check_update", false), true, None::<&str>)?;
             ensure_login_item_default();
-            let login_item = CheckMenuItem::with_id(app, "login_toggle", "로그인 시 Joule 열기", true, login_item_on(), None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "앱 종료 (기록은 계속됨)", true, None::<&str>)?;
+            let login_item = CheckMenuItem::with_id(app, "login_toggle", menu_text("login_toggle", false), true, login_item_on(), None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", menu_text("quit", false), true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&status, &open, &settings_item, &rec_item, &login_item, &update_item, &quit])?;
             let login_for_menu = login_item.clone();
             let status_for_menu = status.clone();
@@ -529,7 +570,7 @@ fn main() {
                     "rec_toggle" => {
                         let turning_on = !recording_on();   // toggle relative to the live SMAppService state
                         let _ = status_for_menu.set_text(status_text(turning_on));
-                        let _ = rec_for_menu.set_text(if turning_on { "배터리 기록 중지" } else { "배터리 기록 시작" });
+                        let _ = rec_for_menu.set_text(menu_text("rec_toggle", turning_on));
                         std::thread::spawn(move || run_record(if turning_on { "on" } else { "off" }));
                     }
                     "check_update" => check_updates(app.clone(), true),
@@ -558,7 +599,7 @@ fn main() {
                     if yes {
                         run_record("on");
                         let _ = status_for_consent.set_text(status_text(true));
-                        let _ = rec_for_consent.set_text("배터리 기록 중지");   // keep the toggle in sync
+                        let _ = rec_for_consent.set_text(menu_text("rec_toggle", true));   // keep the toggle in sync
                     }
                 });
             }
@@ -578,6 +619,8 @@ fn main() {
             let handle = app.handle().clone();
             let rec_ticker = rec_item.clone();      // keep the tray recording label in sync from the ticker
             let status_ticker = status.clone();
+            // 언어가 바뀌면(팝오버 설정 → tray.json lang) 메뉴 문구를 바로 바꾸기 위한 항목들
+            let lang_items = (open.clone(), settings_item.clone(), update_item.clone(), login_item.clone(), quit.clone());
             let rec0 = recording;
             std::thread::spawn(move || {
                 let mut reader = live::Reader::new();
@@ -593,6 +636,7 @@ fn main() {
                 // (the tray digits must match the system's own figure)
                 let mut disp_pct = live::displayed_pct();
                 let mut rec_state = rec0;
+                let mut last_en = i18n::english();
                 let mut last_pop_h = 0.0f64;   // last height the popover reported (to size its window)
                 let mut last_title = String::new();   // last native window title the viewer requested (i18n)
                 let mut pwin: Vec<(u64, f64, f64, f64)> = Vec::new();   // rolling 60s (t, sysW, adpW, batW) → 1-min avg for the recorder
@@ -611,13 +655,30 @@ fn main() {
                         if tick % 3 == 0 { lpm = low_power_mode(); disp_pct = live::displayed_pct(); }   // refresh every ~6s
                         if l.ok { if let Some(p) = disp_pct { l.pct = p; } }   // starship's ratio % can sit 1–2% off macOS's shown %
                         tick = tick.wrapping_add(1);
+                        let en_now = c.lang != "ko";
+                        if en_now != last_en {   // 언어 변경 → 메뉴 문구·알림 버튼 문구를 새 언어로
+                            last_en = en_now;
+                            let (o, s, u, lg, q) = lang_items.clone();
+                            let (r, st) = (rec_ticker.clone(), status_ticker.clone());
+                            let _ = handle.run_on_main_thread(move || {
+                                let on = recording_on();
+                                let _ = o.set_text(menu_text("open", false));
+                                let _ = s.set_text(menu_text("settings", false));
+                                let _ = u.set_text(menu_text("check_update", false));
+                                let _ = lg.set_text(menu_text("login_toggle", false));
+                                let _ = q.set_text(menu_text("quit", false));
+                                let _ = r.set_text(menu_text("rec_toggle", on));
+                                let _ = st.set_text(status_text(on));
+                            });
+                            unnotify::refresh_categories();
+                        }
                         // keep the tray recording label synced to the real launchd state (menu/popover/external)
                         let now_rec = recording_on();
                         if now_rec != rec_state {
                             rec_state = now_rec;
                             let (r, st) = (rec_ticker.clone(), status_ticker.clone());
                             let _ = handle.run_on_main_thread(move || {
-                                let _ = r.set_text(if now_rec { "배터리 기록 중지" } else { "배터리 기록 시작" });
+                                let _ = r.set_text(menu_text("rec_toggle", now_rec));
                                 let _ = st.set_text(status_text(now_rec));
                             });
                         }
@@ -1006,7 +1067,7 @@ fn ensure_popover(app: &AppHandle) -> Option<tauri::WebviewWindow> {
         "popover",
         WebviewUrl::External("http://localhost:4317/popover.html".parse().unwrap()),
     )
-    .title("배터리")
+    .title(i18n::l("배터리", "Battery"))
     .inner_size(320.0, 700.0)   // roomy fallback; popover.js fitWindow() trims it to content when it can
     .decorations(false)
     .transparent(true)

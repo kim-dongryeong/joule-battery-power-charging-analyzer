@@ -64,7 +64,10 @@ async function initI18nPop() {
   document.querySelectorAll('[data-i18n]').forEach(s => obs.observe(s, { childList: true, subtree: true, characterData: true }));
   applyI18nPop(document);
 }
-const setLangPop = l => { save('battLang', l); location.reload(); };
+// 언어는 localStorage(battLang, 뷰어·팝오버 공용)에 두고, 네이티브 메뉴·대화상자·알림(Rust)도 따라오도록
+// tray.json의 lang에도 저장한다(2026-12-04 — 그 전에는 네이티브 문구가 늘 한국어였다).
+const pushLang = l => fetch('/api/config', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ lang: l }) }).catch(() => {});
+const setLangPop = async l => { save('battLang', l); await pushLang(l); location.reload(); };
 
 const resolveTheme = () => theme === 'system' ? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : theme;
 // "system" temperature unit → °F only in the handful of Fahrenheit locales, else °C
@@ -139,6 +142,7 @@ async function pullProcs() {
 }
 async function pullConfig() {
   try { const r = await fetch('/api/config', { cache: 'no-store' }); if (r.ok) cfg = { ...cfg, ...(await r.json()) }; } catch { /* keep defaults */ }
+  if ((cfg.lang || 'ko') !== battLang()) { cfg.lang = battLang(); pushLang(cfg.lang); }   // 예전에 고른 언어(localStorage에만 있던 값)를 네이티브 쪽에 맞춘다
   if (settingsOpen) render();
 }
 async function pullDetail() {

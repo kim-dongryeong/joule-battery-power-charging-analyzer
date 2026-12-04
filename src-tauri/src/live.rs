@@ -112,6 +112,7 @@ pub struct Cfg {
     // "current" 기존 | "waterline" 수위선 | "thermo" 온도계 번개 | "swap" 사이드 스왑
     // | "outline" 윤곽선 번개(컷아웃 없음) | "badge" 미니 배지 | "hybrid" 윤곽선+온도계
     #[serde(default = "d_chg_fill")] pub chg_fill: String,
+    #[serde(default = "d_lang")] pub lang: String,  // 팝오버에서 고른 언어(battLang과 같은 값) — 네이티브 메뉴·대화상자·알림 문구용(i18n.rs)
     #[serde(default = "d_true")] pub small_unit: bool, // 전력 단위 W를 작게(아이콘: 실제 축소, 텍스트: ᵂ) — 메뉴바 폭 절약
 }
 
@@ -160,6 +161,7 @@ fn d_true() -> bool { true }
 fn d_low() -> u8 { 20 }
 fn d_high() -> u8 { 80 }
 fn d_widget() -> String { "icon".into() }
+fn d_lang() -> String { "ko".into() }
 fn d_bolt_style() -> String { "bold".into() }   // 기본 번개 = Bowie (Aladdin Sane풍 만화체)
 fn d_chg_fill() -> String { "swap".into() }     // 기본 충전 표시 = 사이드 스왑
 fn d_w7_src() -> Option<String> { Some("bat".into()) }   // 기본 위 숫자 전력 소스 = 배터리
@@ -168,7 +170,7 @@ impl Default for Cfg {
         Cfg { info: 4, colorize: true, low_pct: 20, high_pct: 80, widget: "icon".into(), glyph_xl: false, shortcut: true,
               text_pct: None, text_time: None, text_w: None, w_src: None,   // None → title_items falls back to `info`
               text_w_sys: None, text_w_bat: None, w7_src: d_w7_src(), digit_deco: true, bolt_style: d_bolt_style(),
-              text_temp: None, text_adp: None, chg_fill: d_chg_fill(), small_unit: true }
+              text_temp: None, text_adp: None, chg_fill: d_chg_fill(), small_unit: true, lang: d_lang() }
     }
 }
 pub fn cfg_path() -> std::path::PathBuf {

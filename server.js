@@ -124,7 +124,8 @@ function sanitizeCfg(p) {
   if (typeof p.text_temp === 'boolean') o.text_temp = p.text_temp;
   if (typeof p.text_adp === 'boolean') o.text_adp = p.text_adp;
   if (['current', 'waterline', 'thermo', 'swap', 'outline', 'badge', 'hybrid'].includes(p.chg_fill)) o.chg_fill = p.chg_fill;   // 충전 표시(저잔량) 모드
-  if (typeof p.small_unit === 'boolean') o.small_unit = p.small_unit;   // 단위 W 작게 (아이콘 축소 + 텍스트 ᵂ)
+  if (typeof p.small_unit === 'boolean') o.small_unit = p.small_unit;
+  if (typeof p.lang === 'string' && /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(p.lang)) o.lang = p.lang;   // 네이티브 메뉴·알림 언어(팝오버 언어 설정과 같은 값)   // 단위 W 작게 (아이콘 축소 + 텍스트 ᵂ)
   return o;
 }
 

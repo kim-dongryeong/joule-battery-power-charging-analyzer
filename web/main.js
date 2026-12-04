@@ -833,7 +833,7 @@ function chargerLabel(key, meta) {
   // 같은 물리 충전기라도 계약이 다르면(듀얼포트 35W→27W) 별도 프로필 — 이름만 쓰면 목록에
   // "35W USB-C Power Adapter"가 두 개 떠서 구분이 안 된다 → 이름 뒤에 계약을 병기
   if (meta && meta.name) return m ? `${meta.name} · 계약 ${m[1]}W` : meta.name;
-  if (key === 'unknown') return '미상(과거 기록)';   // 어댑터 필드가 없던 시기의 충전 이력
+  if (key === 'unknown') return t('미상(과거 기록)');   // 어댑터 필드가 없던 시기의 충전 이력
   const tech = meta && meta.tech ? `${TECH_KO[meta.tech] || ''} ` : '';
   return m ? `${tech}${m[1]}W (${m[2]}V)`.trim() : (key || '충전기');
 }
@@ -849,7 +849,7 @@ function renderChargeCard() {
   const rows = [];
   // ① 구간별 통계(=그래프의 실선 "곡선") + 직선 등속(=그래프의 점선) — 그래프와 1:1 대응
   if (P) {
-    const tierNote = P.tier && TIER_KO[P.tier] ? `${TIER_KO[P.tier]}${P.tier === 'profile' && P.tierMin ? ` · ${dur(P.tierMin)} 분량` : ''}` : '';
+    const tierNote = P.tier && TIER_KO[P.tier] ? `${TIER_KO[P.tier]}${P.tier === 'profile' && P.tierMin ? ` · ${dur(P.tierMin)} ${t('분량')}` : ''}` : '';
     rows.push(`<div class="prjR"><span class="prjK"><i class="prjL solid"></i>구간별 통계 (곡선)</span><b>${dur(P.curveMin)}</b> · ${eta(P.curveMin)}</div>`);
     rows.push(`<div class="prjR"><span class="prjK"><i class="prjL dash"></i>직선 등속</span><b>${dur(P.linMin)}</b> · ${eta(P.linMin)}</div>`);
     if (tierNote) rows.push(`<div class="prjEq">속도 출처: ${tierNote} · 직선 = 현재 구간 속도로 등속 외삽</div>`);
@@ -885,13 +885,13 @@ function renderChargeCard() {
       // (drawProjection3DInner → chargeForGraph). 원래대로 돌아가는 버튼을 함께 둔다.
       const CB = bandsForProfile(state.chargeCompare);
       const CP = CB ? computeCharge(CB.rates) : null;
-      const graphNote = state.projChg === 'on'
+      const graphNote = t(state.projChg === 'on'
         ? '그래프의 충전 예상선도 이 충전기 기준으로 바뀌었어요'
-        : '그래프의 충전 예상선은 꺼져 있어요(설정의 “방전·충전 예상선”에서 켤 수 있어요)';
-      cmpRow = CP ? `<div class="prjR"><span class="prjK"><i class="prjL solid"></i>↳ 그 충전기 · 곡선</span><b>${dur(CP.curveMin)}</b> · ${eta(CP.curveMin)}</div>` +
-        `<div class="prjR"><span class="prjK"><i class="prjL dash"></i>↳ 그 충전기 · 직선</span><b>${dur(CP.linMin)}</b> · ${eta(CP.linMin)}</div>` +
+        : '그래프의 충전 예상선은 꺼져 있어요(설정의 “방전·충전 예상선”에서 켤 수 있어요)');
+      cmpRow = CP ? `<div class="prjR"><span class="prjK"><i class="prjL solid"></i>${t('↳ 그 충전기 · 곡선')}</span><b>${dur(CP.curveMin)}</b> · ${eta(CP.curveMin)}</div>` +
+        `<div class="prjR"><span class="prjK"><i class="prjL dash"></i>${t('↳ 그 충전기 · 직선')}</span><b>${dur(CP.linMin)}</b> · ${eta(CP.linMin)}</div>` +
         (CB.estimated ? '<div class="prjEq prjMuted">이력 없는 구간은 정격 전력 기반 추정</div>' : '') +
-        `<div class="prjEq cmpBanner">📈 ${graphNote} <button class="cmpReset" data-cmpreset>현재 충전기로 되돌리기</button></div>`
+        `<div class="prjEq cmpBanner">📈 ${graphNote} <button class="cmpReset" data-cmpreset>${t('현재 충전기로 되돌리기')}</button></div>`
         : '<div class="prjEq prjMuted">그 충전기의 충전 이력이 아직 부족해요</div>';
     }
     cmpHTML = `<div class="prjR"><select id="chgCmp">${opts.join('')}</select></div>${cmpRow}`;
@@ -1119,7 +1119,7 @@ function drawProjection3DInner(r) {
       const p = posOf(rt, P.target);
       const d = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 10), new THREE.MeshBasicMaterial({ color: colHex }));
       d.position.copy(p); projGroup.add(d);
-      addProjTag(p.clone(), `${P.cmpLabel ? '그 충전기 ' : ''}${prefix} ${P.target}% · ${fmtWhen(rt * 1000)}`, colStr, yBias);
+      addProjTag(p.clone(), `${P.cmpLabel ? t('그 충전기') + ' ' : ''}${t(prefix)} ${P.target}% · ${fmtWhen(rt * 1000)}`, colStr, yBias);
     };
     markEnd(P.curveMin, curveHex, curveStr, '곡선', 0);
     markEnd(P.linMin, lineHex, lineStr, '직선', 24);        // 세로로 조금 내려 겹침 방지
@@ -1242,7 +1242,7 @@ function renderRates() {
     ? `<b>전력(W) = 방전 중 평균 소비전력</b><br>순수 <b>부하</b> 지표. 속도가 빨라졌는데 W도 올랐다면 노화가 아니라 부하 때문.`
     : state.metric === 'temp'
     ? `<b>온도(°C) = 방전 중 평균 배터리 온도</b><br>발열/스트레스 지표. 높은 온도가 지속되면 노화를 가속.`
-    : `<b>%/min = 분당 떨어지는 배터리 %</b><br>음수 = 방전. 부하 + 노화가 섞인 "체감 속도".`;
+    : `<b>${t('%/min = 분당 떨어지는 배터리 %')}</b><br>${t('음수 = 방전. 부하 + 노화가 섞인 "체감 속도".')}`;
   const infoBadge = `<span class="info">i<span class="ftip">${infoTip}</span></span>`;
   const bFold = `<button class="pcollapse" data-bfold title="${state.foldBuckets ? '펼치기' : '접기(최소화)'}">${state.foldBuckets ? '▸' : '▾'}</button>`;
   el.innerHTML =
@@ -1327,7 +1327,7 @@ function chgMenuVariantsLine(c) {
   if (!c.menuVariants || !c.menuVariants.length) return '';
   const title = '재협상으로 축소 광고된 메뉴가 관측됨 — 원인: 듀얼포트 분배·만충 등 수요 감소·파워뱅크 잔량 저하 등';
   return c.menuVariants.map((v, i) => {
-    const labelHtml = i === 0 ? '재협상 관측: ' : '<span class="chgMetaCont">재협상 관측: </span>';
+    const labelHtml = i === 0 ? `<span>${t('재협상 관측:')}</span> ` : `<span class="chgMetaCont">${t('재협상 관측:')} </span>`;
     return `<div class="chgMeta" title="${title}">${labelHtml}${fmtMenuMaxLine(v.menu, v.maxW)}</div>`;
   }).join('');
 }
@@ -1359,10 +1359,10 @@ function chgProfilesLine(c) {
 function chgIdentityLine(c) {
   const chips = [];
   if (c.tech && TECH_KO[c.tech]) chips.push(`<span class="chgTech">${TECH_KO[c.tech]}</span>`);
-  if (c.manufacturer === 'Apple Inc.') chips.push(`<span class="chgAuth" title="충전기가 제조사 'Apple Inc.'와 모델명을 macOS에 보냈어요">Apple 정품</span>`);
+  if (c.manufacturer === 'Apple Inc.') chips.push(`<span class="chgAuth" title="${escHtml(t("충전기가 제조사 'Apple Inc.'와 모델명을 macOS에 보냈어요"))}">${t('Apple 정품')}</span>`);
   else if (c.manufacturer) chips.push(`<span class="chgMfr">${escHtml(c.manufacturer)}</span>`);
-  else if (c.tech === 'usbc-pd') chips.push(`<span class="chgNoId" title="이 충전기는 제조사·모델명을 보내지 않았어요. Apple 정품 충전기는 PD로 연결되면 제조사 'Apple Inc.'와 모델명을 보내므로 Apple 정품이 아니에요. 다른 회사 제품인지까지는 알 수 없어요.">제조사 정보 없음 · Apple 정품 아님</span>`);
-  else chips.push(`<span class="chgNoId" title="이 충전기는 제조사·모델명을 보내지 않았어요">제조사 정보 없음</span>`);
+  else if (c.tech === 'usbc-pd') chips.push(`<span class="chgNoId" title="${escHtml(t("이 충전기는 제조사·모델명을 보내지 않았어요. Apple 정품 충전기는 PD로 연결되면 제조사 'Apple Inc.'와 모델명을 보내므로 Apple 정품이 아니에요. 다른 회사 제품인지까지는 알 수 없어요."))}">${t('제조사 정보 없음 · Apple 정품 아님')}</span>`);
+  else chips.push(`<span class="chgNoId" title="${escHtml(t('이 충전기는 제조사·모델명을 보내지 않았어요'))}">${t('제조사 정보 없음')}</span>`);
   chips.push(chgKindSelect(c));
   return `<div class="chgIdent">${chips.join('')}</div>`;
 }
@@ -1371,17 +1371,17 @@ const autoVerdict = c => c.kind ? { pb: !!c.autoPowerBank, basis: c.autoBasis ??
 function powerBankWhy(c) {
   const { pb, basis } = autoVerdict(c);
   if (basis === 'pd-flags') return pb
-    ? '충전기가 보낸 PD 정보에 "양방향 전원(Dual-Role Power)" 표시가 있어요. 보조배터리처럼 전원을 주고받을 수 있는 기기예요'
-    : '충전기가 보낸 PD 정보에 "양방향 전원" 표시가 없어요. 벽 충전기로 보여요';
-  if (basis === 'name') return '이름에 "power bank" 또는 "보조배터리"가 들어 있어요';
-  return '충전기와 보조배터리를 구분할 증거가 기록에 없어요. 5V로 충전했다는 것만으로는 구분할 수 없어요';
+    ? t('충전기가 보낸 PD 정보에 "양방향 전원(Dual-Role Power)" 표시가 있어요. 보조배터리처럼 전원을 주고받을 수 있는 기기예요')
+    : t('충전기가 보낸 PD 정보에 "양방향 전원" 표시가 없어요. 벽 충전기로 보여요');
+  if (basis === 'name') return t('이름에 "power bank" 또는 "보조배터리"가 들어 있어요');
+  return t('충전기와 보조배터리를 구분할 증거가 기록에 없어요. 5V로 충전했다는 것만으로는 구분할 수 없어요');
 }
 // 종류 직접 지정 상자 — 자동 판정 / 보조배터리 / 충전기. 바꾸면 /api/chargers/kind로 저장한다(change 위임 핸들러).
 function chgKindSelect(c) {
   const { pb, basis } = autoVerdict(c);
-  const autoLbl = pb ? '자동: 보조배터리' : basis ? '자동: 충전기' : '자동: 판정 안 됨';
+  const autoLbl = t(pb ? '자동: 보조배터리' : basis ? '자동: 충전기' : '자동: 판정 안 됨');
   const opt = (v, t) => `<option value="${v}"${(c.kind || '') === v ? ' selected' : ''}>${t}</option>`;
-  return `<select class="chgKind" data-kindfor="${escHtml(c.modelKey)}" title="${escHtml(powerBankWhy(c))}. 직접 지정하면 자동 판정보다 우선해요">${opt('', autoLbl)}${opt('powerbank', '보조배터리로 지정')}${opt('charger', '충전기로 지정')}</select>`;
+  return `<select class="chgKind" data-kindfor="${escHtml(c.modelKey)}" title="${escHtml(powerBankWhy(c) + '. ' + t('직접 지정하면 자동 판정보다 우선해요'))}">${opt('', autoLbl)}${opt('powerbank', t('보조배터리로 지정'))}${opt('charger', t('충전기로 지정'))}</select>`;
 }
 // "실측: 최대 33.1W · 평균 12.4W · 평균 19.9V · 최대 1.68A · 평균 0.92A · 공급 235.6Wh · 총 28시간 30분"
 // — 모델 단위로 풀링된 실측치. 항목별로 값이 없으면(V/A 실측이 한 번도 없었던 구형 이력 등) 그 토막만 생략.
@@ -1461,7 +1461,7 @@ function chargerNicknameRow(p) {
     : escHtml(entry.base);
   // ⑦ 이름을 누르면 우하단 "내 충전기·보조배터리" 패널에서 이 충전기 행을 펼쳐 보여 준다(revealChargerRow).
   // 툴팁은 고정(📌)됐을 때만 클릭을 받으므로, 호버 상태에선 그냥 글자로 보인다.
-  return `<tr><td class="k">충전기</td><td><a class="tipChgLink" data-chgmodel="${escHtml(entry.modelKey)}" title="내 충전기·보조배터리 패널에서 이 충전기 보기">${val}</a></td></tr>`;
+  return `<tr><td class="k">충전기</td><td><a class="tipChgLink" data-chgmodel="${escHtml(entry.modelKey)}" title="${escHtml(t('내 충전기·보조배터리 패널에서 이 충전기 보기'))}">${val}</a></td></tr>`;
 }
 
 // ⑦ 툴팁 → 패널: 접혀 있으면 펼치고, 해당 행으로 스크롤한 뒤 잠깐 강조한다.
@@ -1505,14 +1505,14 @@ function renderChargers() {
     ? `<div class="chgHlBanner">전체에서 강조 중: <b>${escHtml(hlRow ? (hlRow.label || chargerName(hlRow)) : state.highlightCharger)}</b><button class="chgUnhlBtn" data-unhl title="하이라이트 해제">✕ 해제</button></div>`
     : '';
   const body = rows.map(c => {
-    const badge = c.isPowerBank ? `<span class="pbadge" title="${escHtml(c.kind ? '직접 지정함' : powerBankWhy(c))}">보조배터리</span>` : '';
+    const badge = c.isPowerBank ? `<span class="pbadge" title="${escHtml(c.kind ? t('직접 지정함') : powerBankWhy(c))}">${t('보조배터리')}</span>` : '';
     const trackW = chgTrackMaxW(c);
     const ratedPct = trackW ? Math.min(100, trackW / commonMax * 100) : 0;
     const maxPct = c.maxW != null ? Math.min(100, c.maxW / commonMax * 100) : 0;
     const avgPct = c.avgW != null ? Math.min(100, c.avgW / commonMax * 100) : null;
     const hlOn = state.highlightCharger === c.modelKey;
     return `<div class="chgRow" data-row="${escHtml(c.modelKey)}">
-      <div class="chgHead">${chgNameHtml(c)}${badge}<button class="chgGraphBtn" data-graph="${escHtml(c.modelKey)}" title="이 충전기를 마지막으로 연속해서 쓴 구간으로 그래프를 확대해요">최근 사용 구간</button><button class="chgGraphBtn chgGraphAllBtn${hlOn ? ' on' : ''}" data-graphall="${escHtml(c.modelKey)}" title="전체 시간축에서 이 충전기 사용 구간을 강조 표시">전체에서 보기</button><span class="chgAgo" title="마지막 사용">${agoText(c.lastSeen * 1000)}</span></div>
+      <div class="chgHead">${chgNameHtml(c)}${badge}<button class="chgGraphBtn" data-graph="${escHtml(c.modelKey)}" title="${escHtml(t('이 충전기를 마지막으로 연속해서 쓴 구간으로 그래프를 확대해요'))}">${t('최근 사용 구간')}</button><button class="chgGraphBtn chgGraphAllBtn${hlOn ? ' on' : ''}" data-graphall="${escHtml(c.modelKey)}" title="전체 시간축에서 이 충전기 사용 구간을 강조 표시">전체에서 보기</button><span class="chgAgo" title="마지막 사용">${agoText(c.lastSeen * 1000)}</span></div>
       ${chgIdentityLine(c)}
       <div class="chgTrack">${trackW ? `<div class="chgRated" style="width:${ratedPct}%"></div>` : ''}${c.maxW != null ? `<div class="chgMax" style="width:${maxPct}%"></div>` : ''}${avgPct != null ? `<div class="chgAvgMark" style="left:${avgPct}%"></div>` : ''}</div>
       ${chgOfferedLine(c)}
@@ -2141,7 +2141,7 @@ renderer.domElement.addEventListener('dblclick', () => { if (state.view === 'fla
 // (⠿ 손잡이가 있는 h3)을 누를 때만 옮기고, 나머지 영역은 글자를 선택할 수 있다. 📋 버튼은 내용 전체를 복사한다.
 function tipHeadTools(isPinned) {
   if (!isPinned) return '';
-  return '<button class="tipCopy" data-tipcopy title="툴팁 내용 복사">📋 복사</button><span class="tipGrip" title="여기를 끌어서 옮기기">⠿</span>';
+  return `<button class="tipCopy" data-tipcopy title="${escHtml(t('툴팁 내용 복사'))}">${t('📋 복사')}</button><span class="tipGrip" title="${escHtml(t('여기를 끌어서 옮기기'))}">⠿</span>`;
 }
 function copyText(text) {
   if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(text);
@@ -2161,8 +2161,8 @@ function tipPlainText() {
 tip.addEventListener('click', e => {
   const cp = e.target.closest('[data-tipcopy]');
   if (cp) {
-    copyText(tipPlainText()).then(() => { cp.textContent = '✓ 복사됨'; setTimeout(() => { cp.textContent = '📋 복사'; }, 1500); })
-      .catch(() => { cp.textContent = '복사 실패'; });
+    copyText(tipPlainText()).then(() => { cp.textContent = t('✓ 복사됨'); setTimeout(() => { cp.textContent = t('📋 복사'); }, 1500); })
+      .catch(() => { cp.textContent = t('복사 실패'); });
     return;
   }
   const link = e.target.closest('[data-chgmodel]');
@@ -2215,8 +2215,8 @@ function powerRowsHTML(p) {
     if (p.adapterName) rows.push(['어댑터 표기', `${p.adapterName} <span class="tsm">(일반 표기)</span>`]);
     const pdAbove5 = p.familyCode && adapterTechOf(p.familyCode) === 'usbc-pd' && p.adapterVnom != null && p.adapterVnom > 5.5 && !p.adapterId;
     rows.push(['어댑터 식별', pdAbove5
-      ? '충전기가 제조사·모델명을 보내지 않음 → Apple 정품 아님 <span class="tsm">(Apple 정품은 "Apple Inc."와 모델명을 보냄)</span>'
-      : '충전기가 제조사·모델명을 보내지 않음']);
+      ? `${t('충전기가 제조사·모델명을 보내지 않음 → Apple 정품 아님')} <span class="tsm">${t('(Apple 정품은 "Apple Inc."와 모델명을 보냄)')}</span>`
+      : t('충전기가 제조사·모델명을 보내지 않음')]);
   }
   // 충전 기술(PD 여부): FamilyCode가 있으면 정확, 없으면(옛 기록) 협상 전압으로 추정
   const tech = p.familyCode ? adapterTechOf(p.familyCode) : null;
@@ -2245,7 +2245,7 @@ function showTip(dayIndex, p, x, y, isPinned, cursorT) {
   }
   tip.innerHTML = `
     <h3>${tipHeadTools(isPinned)}${isPinned ? '📌 ' : ''}${timeStr} · ${dayIndex}일차${snapBadge}</h3>
-    <div><span class="big">${state.rateLevel === 'pct' ? (p.pct ?? '?') : (p.cap != null ? p.cap.toFixed(1) : (p.pct ?? '?'))}%</span> <span class="tsm">${state.rateLevel === 'pct' ? (p.cap != null ? `정밀 ${p.cap.toFixed(1)}%` : '') : `정수 ${p.pct ?? '?'}%`}</span> &nbsp; ${st}</div>
+    <div><span class="big">${state.rateLevel === 'pct' ? (p.pct ?? '?') : (p.cap != null ? p.cap.toFixed(1) : (p.pct ?? '?'))}%</span> <span class="tsm">${state.rateLevel === 'pct' ? (p.cap != null ? `${t('정밀')} ${p.cap.toFixed(1)}%` : '') : `${t('정수')} ${p.pct ?? '?'}%`}</span> &nbsp; ${st}</div>
     <table>
       ${p.rawCap != null ? `<tr><td class="k">원시 용량 <small class="tsm">rawCap</small></td><td>${p.rawCap.toLocaleString()}${p.rawMax ? ` / ${p.rawMax.toLocaleString()}` : ''} mAh</td></tr>` : ''}
       ${state.y === 'rate' && p._rate != null ? `<tr><td class="k">변화율 <small class="tsm">과거 ${Math.round(state.rateWin / 60)}분 평균</small></td><td>${p._rate >= 0 ? '+' : ''}${p._rate.toFixed(3)} %/min</td></tr>` : ''}
@@ -2279,7 +2279,7 @@ function showProjTip(pj, x, y, isPinned) {
       <tr><td class="k">예상 시각</td><td>${d.getMonth() + 1}/${d.getDate()} ${clock}</td></tr>
       <tr><td class="k">지금부터</td><td>${fmtDur(pj.mm * 60)} 뒤</td></tr>
       <tr><td class="k">${goal}</td><td>${isCurve ? '구간별 곡선' : '직선 등속'} <small class="tsm">${kindSub}</small></td></tr>
-      ${pj.cmp ? `<tr><td class="k">충전기 가정</td><td>${escHtml(pj.cmp)} <small class="tsm">(다른 충전기라면…에서 고름)</small></td></tr>` : ''}
+      ${pj.cmp ? `<tr><td class="k">${t('충전기 가정')}</td><td>${escHtml(pj.cmp)} <small class="tsm">${t('(다른 충전기라면…에서 고름)')}</small></td></tr>` : ''}
     </table>
     <div class="tsm" style="margin-top:6px; opacity:.8">과거 ${isChg ? '충전' : '방전'} 속도 기반 추정 · 실제와 다를 수 있음</div>`;
   tip.hidden = false;
