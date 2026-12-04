@@ -121,20 +121,65 @@ test('7) minutes<10 노이즈 드롭(모델 행 레벨), 전부 노이즈면 최
   assert.equal(rows2[0].minutes, 12);
 });
 
-test('8) isPowerBank 휴리스틱: 15W@5V usbc-5v → true · 이름 PowerBank → true · 96W PD → false', () => {
+test('8) 보조배터리 판정: 전압만으로는 판정 안 함 · 이름 PowerBank → true · Dual-Role 비트 → true', () => {
   const t0 = 8_000_000;
   const slowSamples = acRun({ t0, n: 20, adapter: SLOW, adapterW: 10 });
   const fastSamples = acRun({ t0: t0 + 100_000, n: 20, adapter: FAST, adapterW: 80 });
   const adapters = { [FAST_KEY]: { name: 'Anker PowerBank', tech: 'usbc-pd' } };
   const rows = aggregateChargers([...slowSamples, ...fastSamples], adapters);
   const slow = findByWnom(rows, 15), fast = findByWnom(rows, 96);
-  assert.equal(slow.isPowerBank, true, 'usbc-5v/≤20W → true');
+  assert.equal(slow.isPowerBank, false, '5V 15W 비-PD라는 것만으로는 보조배터리로 판정하지 않는다(단순 5V 충전기일 수 있음)');
+  assert.equal(slow.powerBankBasis, null);
   assert.equal(fast.isPowerBank, true, '이름에 PowerBank → true (96W PD여도)');
+  assert.equal(fast.powerBankBasis, 'name');
   assert.equal(fast.name, 'Anker PowerBank', '구체적 이름이 있으면 모델명으로 채택');
 
   const adapters2 = { [FAST_KEY]: { tech: 'usbc-pd' } };   // 이름 없음 → 순수 96W PD
   const rows2 = aggregateChargers([...fastSamples], adapters2);
   assert.equal(findByWnom(rows2, 96).isPowerBank, false, '96W PD, 이름 없음 → false');
+
+  // 첫 PDO의 Dual-Role Power 비트(16)가 켜져 있으면 보조배터리, Unconstrained(4)만 있으면 아님
+  const drp = acRun({ t0, n: 20, adapter: { ...FAST, pdoFlags: 16 }, adapterW: 60 });
+  const wall = acRun({ t0, n: 20, adapter: { ...FAST, pdoFlags: 4 }, adapterW: 60 });
+  assert.equal(aggregateChargers(drp, adapters2)[0].isPowerBank, true);
+  assert.equal(aggregateChargers(drp, adapters2)[0].powerBankBasis, 'pd-flags');
+  assert.equal(aggregateChargers(wall, adapters2)[0].isPowerBank, false);
+});
+
+test('8b) 일반명·메뉴·번호가 같은 두 실물(65W 보조배터리와 65W 벽 충전기)은 표시 비트가 다르면 두 행으로 나뉜다', () => {
+  const G65 = { adapterWnom: 65, adapterVnom: 20, familyCode: 'e000400a', adapterId: 0 };
+  const K = '65W@20V/e000400a#0';
+  const menu = [{ v: 5, a: 3 }, { v: 9, a: 3 }, { v: 15, a: 3 }, { v: 20, a: 3.25 }];
+  const adapters = { [K]: { name: 'pd charger', tech: 'usbc-pd', hvcMenu: menu } };
+  const t0 = 8_500_000;
+  const samples = [
+    ...acRun({ t0, n: 15, adapter: G65, adapterW: 50 }),                                    // 예전 기록(비트 없음)
+    ...acRun({ t0: t0 + 10_000, n: 15, adapter: { ...G65, pdoFlags: 16 }, adapterW: 50 }), // 보조배터리
+    ...acRun({ t0: t0 + 20_000, n: 15, adapter: { ...G65, pdoFlags: 4 }, adapterW: 50 }),  // 벽 충전기
+  ];
+  const rows = aggregateChargers(samples, adapters);
+  assert.equal(rows.length, 3);
+  const bank = rows.find(r => r.pdoFlags.includes(16)), wall = rows.find(r => r.pdoFlags.includes(4));
+  const old = rows.find(r => !r.pdoFlags.length);
+  assert.ok(bank && wall && old);
+  assert.equal(bank.isPowerBank, true);
+  assert.equal(wall.isPowerBank, false);
+  assert.equal(old.isPowerBank, false);
+  assert.deepEqual(bank.chargerKeys, [K]);
+  assert.deepEqual(bank.bids, [K + '~f16']);
+  assert.deepEqual(old.bids, [K]);
+});
+
+test('8c) 같은 플러그 연결 안에서 표시 비트가 없던 틱과 있는 틱은 세션 병합으로 묶지 않는다', () => {
+  const G = { adapterWnom: 45, adapterVnom: 20, familyCode: 'e000400a', adapterId: 0 };
+  const G2 = { adapterWnom: 65, adapterVnom: 20, familyCode: 'e000400a', adapterId: 0 };
+  const t0 = 8_700_000;
+  const samples = [
+    ...acRun({ t0, n: 12, adapter: G, adapterW: 40 }),
+    ...acRun({ t0: t0 + 13 * 60, n: 12, adapter: { ...G2, pdoFlags: 4 }, adapterW: 60 }),
+  ];
+  const rows = aggregateChargers(samples, {});
+  assert.equal(rows.length, 2);
 });
 
 test('9) chargerKey null(ac인데 adapterWnom 없음) → unknown 모델(1행), 계약 정보도 null', () => {
@@ -520,4 +565,17 @@ test('j) 플러그 세션 귀속: run 안에서 tech가 다르면(usb host 5V �
   const slow = findByWnom(rows, 5), pd = findByWnom(rows, 27);
   assert.ok(slow && pd);
   assert.notEqual(slow.modelKey, pd.modelKey);
+});
+
+test('8d) 같은 계약이 표시 비트 유무로 두 버킷에 나뉘어도 사용 계약(profiles)에는 한 줄로 합쳐진다', () => {
+  const t0 = 8_900_000;
+  const samples = [
+    ...acRun({ t0, n: 12, adapter: FAST, adapterW: 80 }),
+    ...acRun({ t0: t0 + 10_000, n: 6, adapter: { ...FAST, pdoFlags: 4 }, adapterW: 60 }),
+  ];
+  const rows = aggregateChargers(samples, { [FAST_KEY]: { name: 'Anker 96W' } });
+  assert.equal(rows.length, 1, '구체 이름과 id가 있는 충전기는 비트로 행이 갈리지 않는다');
+  assert.equal(rows[0].profiles.length, 1);
+  assert.equal(rows[0].profiles[0].minutes, 18);
+  assert.equal(rows[0].profiles[0].maxW, 80);
 });

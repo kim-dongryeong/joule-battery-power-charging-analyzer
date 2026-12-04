@@ -12,7 +12,7 @@ import { sample, detail } from './lib/battery.js';
 import { chargerKey, readAdapters, upsertAdapter } from './lib/adapters.js';
 import { chargeStats, ratesWithFallback, classKey, energyBalanceETA } from './lib/chargeRates.js';
 import { aggregateChargers, reconcileLabels } from './lib/chargerStats.js';
-import { readLabels, setLabel, writeLabels } from './lib/chargerLabels.js';
+import { readLabels, setLabel, writeLabels, readKinds, setKind, writeKinds, applyKind } from './lib/chargerLabels.js';
 import { userDataDir, cacheDir, appendSample } from './lib/paths.js';
 import { applyLiveSMC } from './lib/battery.js';
 import * as measure from './lib/measure.js';
@@ -376,7 +376,14 @@ export function startServer({ root, port } = {}) {
         let labels = readLabels();
         const { labels: migrated, migrations } = reconcileLabels(labels, chargersCache.data.chargers, chargersCache.adapters || {});
         if (migrations.length) { writeLabels(migrated); labels = migrated; }
-        const chargers = chargersCache.data.chargers.map(c => labels[c.modelKey] ? { ...c, label: labels[c.modelKey] } : c);
+        // 종류 직접 지정(보조배터리/충전기)도 같은 방식 — modelKey 키, 같은 마이그레이션 규칙.
+        let kinds = readKinds();
+        const km = reconcileLabels(kinds, chargersCache.data.chargers, chargersCache.adapters || {});
+        if (km.migrations.length) { writeKinds(km.labels); kinds = km.labels; }
+        const chargers = chargersCache.data.chargers.map(c => {
+          const k = applyKind(c, kinds[c.modelKey]);
+          return labels[c.modelKey] ? { ...k, label: labels[c.modelKey] } : k;
+        });
         res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
         res.end(JSON.stringify({ ...chargersCache.data, chargers }));
       } catch (e) { res.writeHead(500, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: e.message })); }
@@ -393,6 +400,21 @@ export function startServer({ root, port } = {}) {
           if (!key || typeof key !== 'string') { res.writeHead(400, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: 'key required' })); return; }
           const labels = setLabel(key, label);
           res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ ok: true, label: labels[key] || null }));
+        } catch (e) { res.writeHead(400, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: e.message })); }
+      });
+      return;
+    }
+
+    // 충전기 종류 직접 지정 — body {key: modelKey, kind: 'powerbank'|'charger'|''}. 빈 값이면 자동 판정으로 복귀.
+    if (url.pathname === '/api/chargers/kind' && req.method === 'POST') {
+      let body = '';
+      req.on('data', c => { body += c; if (body.length > 1e4) req.destroy(); });
+      req.on('end', () => {
+        try {
+          const { key, kind } = JSON.parse(body || '{}');
+          if (!key || typeof key !== 'string') { res.writeHead(400, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: 'key required' })); return; }
+          const kinds = setKind(key, kind);
+          res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ ok: true, kind: kinds[key] || null }));
         } catch (e) { res.writeHead(400, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: e.message })); }
       });
       return;

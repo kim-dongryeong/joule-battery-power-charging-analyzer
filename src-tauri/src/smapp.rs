@@ -93,3 +93,37 @@ pub fn sm_status(plist_name: &str) -> i64 {
     let s: isize = unsafe { msg_send![&*obj, status] };
     s as i64
 }
+
+// ── 메인 앱 로그인 항목(2026-12-04) ─────────────────────────────────────────────────
+// +[SMAppService mainAppService] = "이 앱 자체"를 로그인 항목으로 등록한다(시스템 설정 > 일반 > 로그인 항목의
+// "로그인 시 열기" 목록에 Joule로 표시). 위의 두 에이전트(기록·SMC 데몬)는 앱 없이도 돌지만 메뉴바 아이콘·
+// 팝오버·뷰어 서버·업데이트 확인은 앱이 떠 있어야 하므로, 재부팅 뒤에도 앱이 자동으로 뜨게 하는 용도다.
+fn main_app() -> Option<Retained<AnyObject>> {
+    let cls = sm_class()?;
+    // SAFETY: `mainAppService` is a class property getter returning an autoreleased SMAppService*.
+    unsafe { msg_send![cls, mainAppService] }
+}
+
+/// 메인 앱을 로그인 항목으로 등록. 실패는 로그만 남긴다(never panics).
+pub fn main_register() {
+    let Some(obj) = main_app() else { eprintln!("[smapp] mainAppService 없음 — macOS 13+ 필요"); return; };
+    // SAFETY: as `sm_register`.
+    let res: Result<(), Retained<NSError>> = unsafe { msg_send![&*obj, registerAndReturnError: _] };
+    if let Err(e) = res { eprintln!("[smapp] 로그인 항목 등록 실패: {}", ns_err_desc(&e)); }
+}
+
+/// 메인 앱 로그인 항목 해제. 실패는 로그만 남긴다(never panics).
+pub fn main_unregister() {
+    let Some(obj) = main_app() else { eprintln!("[smapp] mainAppService 없음 — macOS 13+ 필요"); return; };
+    // SAFETY: as `sm_unregister`.
+    let res: Result<(), Retained<NSError>> = unsafe { msg_send![&*obj, unregisterAndReturnError: _] };
+    if let Err(e) = res { eprintln!("[smapp] 로그인 항목 해제 실패: {}", ns_err_desc(&e)); }
+}
+
+/// 메인 앱 로그인 항목의 현재 SMAppServiceStatus(STATUS_* 상수). 읽기 전용.
+pub fn main_status() -> i64 {
+    let Some(obj) = main_app() else { return STATUS_NOT_FOUND };
+    // SAFETY: `-status` is a property getter returning NSInteger.
+    let s: isize = unsafe { msg_send![&*obj, status] };
+    s as i64
+}

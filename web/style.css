@@ -70,6 +70,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); c
 .prjL.dash { border-top-style: dashed; border-color: var(--dim); }
 .prjEq { color: var(--dim); font-size: 9.5px; margin-top: 2px; }
 .prjEq b { color: var(--fg); font-weight: 600; }
+/* ⑤ 비교 충전기 기준으로 그래프를 바꿨을 때의 안내 줄과 되돌리기 버튼 */
+.prjEq.cmpBanner { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; padding: 3px 6px; border-radius: 6px;
+  border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--fg); }
+.cmpReset { border: 1px solid var(--line); background: var(--btn); color: var(--dim); border-radius: 4px; padding: 0 6px;
+  font-size: 9.5px; font-weight: 600; cursor: pointer; }
+.cmpReset:hover { border-color: var(--accent); color: var(--accent); }
 .prjMuted { opacity: .7; }
 .hcAx { fill: var(--dim); font-size: 8px; font-variant-numeric: tabular-nums; }
 .hcAx2 { stroke: var(--line); stroke-width: 1; }
@@ -183,8 +189,15 @@ label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
 #tip { position: fixed; z-index: 50; pointer-events: none; max-width: 366px; overflow: hidden;   /* 예상 도달시각 태그(.projTag z46)보다 위에 떠야 함 */
   background: var(--tip); border: 1px solid var(--accent); border-radius: 10px; padding: 10px 12px;
   box-shadow: 0 8px 30px rgba(0,0,0,.5); }
-#tip.pinned { pointer-events: auto; cursor: move; }   /* 고정 시 드래그로 이동 가능 */
-#tip.pinned h3 { cursor: move; }
+/* 고정 시: 제목 줄(⠿)로만 끌어서 옮기고, 본문은 글자를 선택·복사할 수 있다(2026-12-04). */
+#tip.pinned { pointer-events: auto; cursor: auto; -webkit-user-select: text; user-select: text; }
+#tip.pinned h3 { cursor: move; -webkit-user-select: none; user-select: none; }
+#tip .tipGrip { float: right; margin-left: 6px; color: var(--dim); font-size: 13px; line-height: 1; cursor: move; }
+#tip .tipCopy { float: right; margin-left: 6px; border: 1px solid var(--line); background: var(--btn); color: var(--dim);
+  border-radius: 4px; padding: 0 6px; font-size: 10px; font-weight: 600; cursor: pointer; }
+#tip .tipCopy:hover { border-color: var(--accent); color: var(--accent); }
+#tip a.tipChgLink { color: inherit; text-decoration: underline dotted; text-underline-offset: 2px; }
+#tip.pinned a.tipChgLink { color: var(--accent); cursor: pointer; }
 #tip h3 { margin: 0 0 6px; font-size: 13px; }
 #tip .big { font-size: 20px; color: var(--accent); font-weight: 700; }
 #tip .tsm { color: var(--dim); font-size: 11px; font-weight: 600; }
@@ -308,6 +321,14 @@ html.lay-c .topNote { top: 62px; left: 260px; }
 #chargers h2 { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--fg); }
 #chargers .note { color: var(--dim); font-size: 10px; margin: 0 0 9px; }
 #chargers .chgRow { margin-bottom: 10px; padding-bottom: 9px; border-bottom: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+/* ⑦ 툴팁에서 이 충전기로 이동했을 때 잠깐 강조 */
+#chargers .chgRow.flash { animation: chgFlash 2.4s ease-out; border-radius: 8px; }
+@keyframes chgFlash { 0%, 35% { background: color-mix(in srgb, var(--accent) 28%, transparent); box-shadow: 0 0 0 2px var(--accent); }
+  100% { background: transparent; box-shadow: 0 0 0 0 transparent; } }
+/* ④ 종류 직접 지정 상자 — 배지 줄 끝, 칩과 같은 크기 */
+#chargers .chgKind { margin-left: auto; flex: none; font: inherit; font-size: 9.5px; font-weight: 600; color: var(--dim);
+  background: var(--btn); border: 1px solid var(--line); border-radius: 4px; padding: 0 2px; cursor: pointer; max-width: 120px; }
+#chargers .chgKind:hover { border-color: var(--accent); color: var(--accent); }
 #chargers .chgRow:last-child { border-bottom: 0; margin-bottom: 0; padding-bottom: 0; }
 #chargers .chgHead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; font-size: 11.5px; margin-bottom: 4px; }
 #chargers .chgName { font-weight: 600; color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }

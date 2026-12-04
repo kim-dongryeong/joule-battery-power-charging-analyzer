@@ -30,7 +30,7 @@ fn hidden_just_now() -> bool {
     LAST_POPOVER_HIDE.lock().ok().and_then(|g| *g).map_or(false, |t| t.elapsed().as_millis() < 300)
 }
 use tauri::{
-    menu::{Menu, MenuItem},
+    menu::{CheckMenuItem, Menu, MenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     AppHandle, Manager, PhysicalPosition, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent,
 };
@@ -150,6 +150,25 @@ fn write_service_state(name: &str, on: bool) {
     if let Err(e) = std::fs::write(service_state_path(), v.to_string()) {
         eprintln!("[smapp] service-state 기록 실패: {e}");
     }
+}
+
+// ── 로그인 시 앱 열기(2026-12-04, kdr 요청) ───────────────────────────────────────
+// 재부팅 뒤에도 기록은 에이전트가 이어 가지만, 메뉴바 아이콘·팝오버·뷰어는 앱을 직접 열어야 했다
+// (실측: 12/4 14:43 부팅 → 16:38에 kdr가 직접 실행). 기본값은 켜짐 — 처음 한 번만(service-state.json에
+// "login" 값이 없을 때) 등록하고, 이후에는 kdr가 메뉴나 시스템 설정에서 고른 상태를 건드리지 않는다.
+fn login_item_on() -> bool {
+    matches!(smapp::main_status(), smapp::STATUS_ENABLED | smapp::STATUS_REQUIRES_APPROVAL)
+}
+fn ensure_login_item_default() {
+    if read_service_state()["login"].is_null() {
+        eprintln!("[smapp] 로그인 항목 기본값(켜짐) 적용");
+        smapp::main_register();
+        write_service_state("login", true);
+    }
+}
+fn set_login_item(on: bool) {
+    if on { smapp::main_register(); } else { smapp::main_unregister(); }
+    write_service_state("login", on);
 }
 
 // Current console user's uid, via `id -u` — matches this file's existing style of shelling out
@@ -480,8 +499,11 @@ fn main() {
             // one recording item that toggles (was separate 시작/중지 — no need for both)
             let rec_item = MenuItem::with_id(app, "rec_toggle", if recording { "배터리 기록 중지" } else { "배터리 기록 시작" }, true, None::<&str>)?;
             let update_item = MenuItem::with_id(app, "check_update", "업데이트 확인…", true, None::<&str>)?;
+            ensure_login_item_default();
+            let login_item = CheckMenuItem::with_id(app, "login_toggle", "로그인 시 Joule 열기", true, login_item_on(), None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "앱 종료 (기록은 계속됨)", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&status, &open, &settings_item, &rec_item, &update_item, &quit])?;
+            let menu = Menu::with_items(app, &[&status, &open, &settings_item, &rec_item, &login_item, &update_item, &quit])?;
+            let login_for_menu = login_item.clone();
             let status_for_menu = status.clone();
             let rec_for_menu = rec_item.clone();
             TrayIconBuilder::with_id("tray")
@@ -511,6 +533,12 @@ fn main() {
                         std::thread::spawn(move || run_record(if turning_on { "on" } else { "off" }));
                     }
                     "check_update" => check_updates(app.clone(), true),
+                    "login_toggle" => {
+                        // 체크 상자는 클릭 시 macOS가 이미 뒤집어 둔다 — 실제 등록 상태 기준으로 반대로 바꾸고 다시 맞춘다.
+                        let turning_on = !login_item_on();
+                        set_login_item(turning_on);
+                        let _ = login_for_menu.set_checked(login_item_on());
+                    }
                     "quit" => app.exit(0),
                     _ => {}
                 })

@@ -88,6 +88,9 @@ export function calendarTicks(win, sp, locale = 'ko') {
   const hourFmt = new Intl.DateTimeFormat(locale, { hour: 'numeric' });
   const hmFmt = new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' });   // 분 단위 줌: "오전 8:25"
   const ticks = [];
+  // ② 2026-12-04: 하루 안으로 확대하면 자정 눈금이 화면에 없어 날짜가 하나도 안 보였다(kdr 지적).
+  // 화면에 날짜가 붙은 눈금(자정)이 없으면, 첫 라벨 눈금에 날짜를 붙인다("12. 4. 오후 2:00").
+  let dated = false;
   if (step < 1440) {
     // 하루 미만 단계: 로컬 자정 기준 "분 오프셋"이 step 배수인 지점 — step 격자로 달력 전진
     const grid = Math.min(step, 30);   // 분 단위 step(<30)이면 그 간격으로 전진해야 눈금이 안 빠짐
@@ -98,7 +101,9 @@ export function calendarTicks(win, sp, locale = 'ko') {
       if (t >= w0 && mo % step === 0) {
         const isLab = labeled >= 1440 ? mo === 0 : mo % labeled === 0;
         const mid = mo === 0;
-        const lbl = mid ? dayFmt.format(d) : (labeled < 60 ? hmFmt.format(d) : hourFmt.format(d));
+        let lbl = mid ? dayFmt.format(d) : (labeled < 60 ? hmFmt.format(d) : hourFmt.format(d));
+        if (isLab && !mid && !dated) lbl = `${dayFmt.format(d)} ${lbl}`;
+        if (isLab) dated = true;
         ticks.push({ t, label: isLab ? lbl : null, major: mid });
       }
       d.setMinutes(d.getMinutes() + grid);
@@ -118,4 +123,15 @@ export function calendarTicks(win, sp, locale = 'ko') {
     }
   }
   return ticks;
+}
+
+// ② 확대 중일 때 시간축 제목 자리에 보여 줄 "지금 보이는 기간"(예: "12. 4. 오후 2:10 ~ 오후 6:30").
+// 전체 보기(win=null)면 null — 호출부가 원래 제목("날짜/시간 →")을 쓴다. 날짜가 다르면 양쪽에 날짜를 붙인다.
+export function windowRangeLabel(win, locale = 'ko') {
+  if (!win) return null;
+  const dayFmt = new Intl.DateTimeFormat(locale, { month: 'numeric', day: 'numeric' });
+  const hmFmt = new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' });
+  const a = new Date(win.t0 * 1000), b = new Date(win.t1 * 1000);
+  const sameDay = a.toDateString() === b.toDateString();
+  return `${dayFmt.format(a)} ${hmFmt.format(a)} ~ ${sameDay ? '' : dayFmt.format(b) + ' '}${hmFmt.format(b)}`;
 }

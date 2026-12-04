@@ -1,7 +1,7 @@
 // 2D 시간 창 컨트롤러 불변량 테스트 (Codex 리뷰의 스펙 6개) — `npm test`
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { span, normalizeWindow, zoomAt, panBy, presetWindow, isFollowingEnd, followEnd, calendarTicks, FUTURE_PAD } from '../web/flatViewport.js';
+import { span, normalizeWindow, zoomAt, panBy, presetWindow, isFollowingEnd, followEnd, calendarTicks, windowRangeLabel, FUTURE_PAD } from '../web/flatViewport.js';
 
 // 고정 스팬: 로컬 자정 기준 30일
 const midnight = (() => { const d = new Date('2026-06-10T00:00:00'); return d.getTime() / 1000; })();
@@ -116,4 +116,24 @@ test('프리셋: 7d/24h 는 끝 기준, end 는 폭 유지', () => {
   const cur = { t0: SP.min + 86400, t1: SP.min + 2 * 86400 };
   const we = presetWindow('end', cur, SP);
   assert.equal(we.t1, SP.max); assert.ok(Math.abs((we.t1 - we.t0) - 86400) < 1);
+});
+
+test('② 하루 안으로 확대해 자정 눈금이 없으면 첫 라벨 눈금에 날짜가 붙는다', () => {
+  const t0 = new Date('2026-06-12T14:05:00').getTime() / 1000;
+  const w = { t0, t1: t0 + 3 * 3600 };
+  const lab = calendarTicks(w, SP, 'ko').filter(t => t.label);
+  assert.ok(lab.length >= 2);
+  assert.match(lab[0].label, /6\. 12\./, `첫 라벨에 날짜: ${lab[0].label}`);
+  assert.doesNotMatch(lab[1].label, /6\. 12\./, '두 번째부터는 시각만');
+  // 자정이 창 안에 있으면 자정 눈금이 날짜를 맡는다 — 그 앞의 라벨에도 날짜는 한 번만
+  const w2 = { t0: new Date('2026-06-12T22:00:00').getTime() / 1000, t1: new Date('2026-06-13T02:00:00').getTime() / 1000 };
+  const lab2 = calendarTicks(w2, SP, 'ko').filter(t => t.label);
+  assert.equal(lab2.filter(t => /6\. 1[23]\./.test(t.label)).length, 2, lab2.map(t => t.label).join(' | '));
+});
+
+test('② windowRangeLabel: 전체 보기는 null, 같은 날은 날짜 한 번, 다른 날은 양쪽에 날짜', () => {
+  assert.equal(windowRangeLabel(null), null);
+  const a = new Date('2026-06-12T14:10:00').getTime() / 1000;
+  assert.equal(windowRangeLabel({ t0: a, t1: a + 4 * 3600 + 20 * 60 }, 'ko'), '6. 12. 오후 2:10 ~ 오후 6:30');
+  assert.equal(windowRangeLabel({ t0: a, t1: a + 24 * 3600 }, 'ko'), '6. 12. 오후 2:10 ~ 6. 13. 오후 2:10');
 });
