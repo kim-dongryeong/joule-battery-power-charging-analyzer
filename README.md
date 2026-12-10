@@ -120,6 +120,11 @@ No meaningfully — sampling once every 60 seconds is negligible.
 **What does Joule need to run?**
 macOS · Apple Silicon (Intel runs, core metrics only — see [Compatibility](#install)). Joule reads `ioreg`/`ps` plus the SMC directly — no `sudo`, no kernel extensions.
 
+## Feedback & bug reports
+
+Found a bug, or have an idea? Please [open an issue](https://github.com/kim-dongryeong/joule-battery-power-charging-analyzer/issues/new/choose) — Korean or English are both welcome.
+From the app: right-click the menu-bar icon → **Send Feedback** → **Report a Bug…** (pre-fills your Joule version, macOS version and Mac model) or **Suggest a Feature or Share Feedback…**.
+
 ---
 
 <details>

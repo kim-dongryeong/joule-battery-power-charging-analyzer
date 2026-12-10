@@ -1,0 +1,26 @@
+name: 기능 제안·의견 / Feature request or feedback
+description: 있었으면 하는 기능, 불편한 점, 그 밖의 의견을 남겨 주세요. / Ideas, annoyances, or any other feedback.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        의견 고맙습니다. 한국어나 영어 어느 쪽으로 쓰셔도 됩니다.
+        Thanks for the feedback! Korean or English are both fine.
+  - type: textarea
+    id: idea
+    attributes:
+      label: 제안이나 의견 / Your idea or feedback
+      description: 무엇이 있으면 좋겠는지, 또는 무엇이 불편했는지 적어 주세요. / What would you like, or what got in your way?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: 어떤 상황에서 필요한가요? / When would you use it?
+      description: 쓰시는 상황을 알면 더 맞게 만들 수 있습니다. / Knowing your situation helps shape it.
+  - type: input
+    id: version
+    attributes:
+      label: Joule 버전 (알면) / Joule version (if known)
+      placeholder: "1.2.9"

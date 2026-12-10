@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { initI18n, observeI18n, tr, curLang, t } from './i18n.js';
+import { initI18n, observeI18n, tr, curLang, t, DEFAULT_LANG } from './i18n.js';
 import * as FV from './flatViewport.js';   // 2D 시간 창 상태 전이 (순수 모듈, tests/flatViewport.test.js)
 
 // ---- world dimensions ---------------------------------------------------
@@ -2774,8 +2774,8 @@ initI18n().then(() => {
 // viewer must pick that up too — the popover reloads itself, but this window won't unless we react.
 // Reload when battLang changes: via the standard cross-document 'storage' event, plus a light poll
 // fallback because Tauri's separate webviews don't reliably deliver 'storage' across windows.
-window.addEventListener('storage', e => { if (e.key === 'battLang' && (e.newValue || 'ko') !== curLang()) location.reload(); });
-setInterval(() => { try { if ((localStorage.getItem('battLang') || 'ko') !== curLang()) location.reload(); } catch { /* ignore */ } }, 1500);
+window.addEventListener('storage', e => { if (e.key === 'battLang' && (e.newValue || DEFAULT_LANG) !== curLang()) location.reload(); });
+setInterval(() => { try { if ((localStorage.getItem('battLang') || DEFAULT_LANG) !== curLang()) location.reload(); } catch { /* ignore */ } }, 1500);
 
 // reflect current state on every segmented control (defaults + deep-linked y/color/xScale)
 document.querySelectorAll('.seg').forEach(seg => {

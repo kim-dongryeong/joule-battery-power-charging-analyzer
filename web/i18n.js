@@ -11,7 +11,10 @@
 // Dynamic JS strings can opt in via the exported `t('한국어')` (returns the translation or the Korean).
 
 let dict = {}, patterns = [];   // patterns: regex fallbacks for interpolated strings (units/dates numbers can't be exact-keyed)
-const LANG = (() => { try { return localStorage.getItem('battLang') || 'ko'; } catch { return 'ko'; } })();
+// 기본 언어 = 앱 설정에 저장된 언어, 없으면 macOS 선호 언어(서버의 /api/lang.js가 window.JOULE_LANG으로 넣어 줌).
+// 2026-12-10 전에는 'ko' 고정이라 영어 macOS에서도 처음엔 한국어로 나왔다.
+export const DEFAULT_LANG = (typeof window !== 'undefined' && window.JOULE_LANG) || 'ko';
+const LANG = (() => { try { return localStorage.getItem('battLang') || DEFAULT_LANG; } catch { return DEFAULT_LANG; } })();
 
 export function curLang() { return LANG; }
 export function t(ko) { return dict[ko] || ko; }

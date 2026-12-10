@@ -161,7 +161,7 @@ fn d_true() -> bool { true }
 fn d_low() -> u8 { 20 }
 fn d_high() -> u8 { 80 }
 fn d_widget() -> String { "icon".into() }
-fn d_lang() -> String { "ko".into() }
+fn d_lang() -> String { crate::i18n::system_lang().into() }   // 설정에 언어가 없으면 macOS 선호 언어(2026-12-10, 예전엔 "ko" 고정)
 fn d_bolt_style() -> String { "bold".into() }   // 기본 번개 = Bowie (Aladdin Sane풍 만화체)
 fn d_chg_fill() -> String { "swap".into() }     // 기본 충전 표시 = 사이드 스왑
 fn d_w7_src() -> Option<String> { Some("bat".into()) }   // 기본 위 숫자 전력 소스 = 배터리

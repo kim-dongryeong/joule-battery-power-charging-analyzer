@@ -26,7 +26,7 @@ let pvSim = 'cur', pvData = null, pvTimer = 0, pvMeasure = null;
 // (popover.js is a classic script, so this is a small self-contained copy of web/i18n.js's logic.)
 let I18N = {}, I18N_PAT = [], i18nApplying = false;
 let langList = [['ko', '한국어'], ['en', 'English']];
-const battLang = () => ls('battLang', 'ko');
+const battLang = () => ls('battLang', window.JOULE_LANG || 'ko');   // 고른 적 없으면 앱 설정 언어, 그것도 없으면 macOS 선호 언어(/api/lang.js)
 function applyI18nPop(root) {
   if (battLang() === 'ko' || !root || i18nApplying) return;
   const scopes = root.matches && root.matches('[data-i18n]') ? [root] : (root.querySelectorAll ? [...root.querySelectorAll('[data-i18n]')] : []);
@@ -142,7 +142,10 @@ async function pullProcs() {
 }
 async function pullConfig() {
   try { const r = await fetch('/api/config', { cache: 'no-store' }); if (r.ok) cfg = { ...cfg, ...(await r.json()) }; } catch { /* keep defaults */ }
-  if ((cfg.lang || 'ko') !== battLang()) { cfg.lang = battLang(); pushLang(cfg.lang); }   // 예전에 고른 언어(localStorage에만 있던 값)를 네이티브 쪽에 맞춘다
+  // 예전에 고른 언어(localStorage에만 있던 값)를 네이티브 쪽에 맞춘다. 고른 적이 없으면 아무것도 쓰지 않는다 —
+  // 그래야 macOS 선호 언어를 계속 따른다(2026-12-10 전에는 기본값 'ko'와 비교해 한국어를 써 넣을 수 있었다).
+  const picked = ls('battLang', null);
+  if (picked && cfg.lang !== picked) { cfg.lang = picked; pushLang(picked); }
   if (settingsOpen) render();
 }
 async function pullDetail() {

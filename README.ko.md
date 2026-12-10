@@ -120,6 +120,11 @@ Joule은 전력을 세 가지 독립 방식(수지 추정·macOS ioreg·PPBR 방
 **어떤 기종에서 돌아가나요?**
 macOS · Apple Silicon (인텔도 실행되나 기본 지표만 — [호환성](#설치) 참고). Joule은 ioreg·ps에 더해 SMC를 직접 읽습니다 — sudo도 커널 확장도 없이.
 
+## 피드백 · 오류 신고
+
+오류를 발견했거나 아이디어가 있으면 [이슈를 남겨 주세요](https://github.com/kim-dongryeong/joule-battery-power-charging-analyzer/issues/new/choose). 한국어와 영어 모두 괜찮습니다.
+앱에서 바로 열 수도 있습니다: 메뉴바 아이콘 우클릭 → **피드백 보내기** → **오류 신고…**(Joule 버전, macOS 버전, 맥 기종이 미리 채워짐) 또는 **기능 제안·의견…**.
+
 ---
 
 <details>

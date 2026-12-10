@@ -31,7 +31,7 @@ fn hidden_just_now() -> bool {
     LAST_POPOVER_HIDE.lock().ok().and_then(|g| *g).map_or(false, |t| t.elapsed().as_millis() < 300)
 }
 use tauri::{
-    menu::{CheckMenuItem, Menu, MenuItem},
+    menu::{CheckMenuItem, Menu, MenuItem, Submenu},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     AppHandle, Manager, PhysicalPosition, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent,
 };
@@ -129,8 +129,37 @@ fn menu_text(id: &str, on: bool) -> &'static str {
         ("check_update", false) => "업데이트 확인…", ("check_update", true) => "Check for Updates…",
         ("login_toggle", false) => "로그인 시 Joule 열기", ("login_toggle", true) => "Open Joule at Login",
         ("quit", false) => "앱 종료 (기록은 계속됨)", ("quit", true) => "Quit (recording continues)",
+        ("feedback", false) => "피드백 보내기", ("feedback", true) => "Send Feedback",
+        ("fb_bug", false) => "오류 신고…", ("fb_bug", true) => "Report a Bug…",
+        ("fb_idea", false) => "기능 제안·의견…", ("fb_idea", true) => "Suggest a Feature or Share Feedback…",
         _ => "",
     }
+}
+
+// 피드백 보내기(2026-12-10): GitHub 이슈 양식(.github/ISSUE_TEMPLATE/*.yml)을 기본 브라우저로 연다.
+// 오류 신고 양식은 Joule 버전·macOS 버전·맥 기종 칸을 URL 쿼리로 미리 채운다(양식의 각 칸 id와 같은 이름).
+// 사용자가 브라우저에서 직접 보고 제출하므로, 앱이 무엇을 보내지는 않는다.
+const ISSUES_URL: &str = "https://github.com/kim-dongryeong/joule-battery-power-charging-analyzer/issues/new";
+fn url_enc(s: &str) -> String {
+    s.bytes().map(|b| match b {
+        b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
+        _ => format!("%{b:02X}"),
+    }).collect()
+}
+fn sh_out(cmd: &str, args: &[&str]) -> String {
+    Sh::new(cmd).args(args).output().ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default()
+}
+fn feedback_url(bug: bool) -> String {
+    let ver = env!("CARGO_PKG_VERSION");
+    if !bug { return format!("{ISSUES_URL}?template=feature_request.yml&version={}", url_enc(ver)); }
+    let macos = sh_out("/usr/bin/sw_vers", &["-productVersion"]);
+    let model = sh_out("/usr/sbin/sysctl", &["-n", "hw.model"]);
+    let chip = if sh_out("/usr/sbin/sysctl", &["-n", "hw.optional.arm64"]) == "1" { "Apple Silicon" } else { "Intel" };
+    let mac = if model.is_empty() { chip.to_string() } else { format!("{model} ({chip})") };
+    format!("{ISSUES_URL}?template=bug_report.yml&version={}&macos={}&mac={}", url_enc(ver), url_enc(&macos), url_enc(&mac))
+}
+fn open_feedback(bug: bool) {
+    std::thread::spawn(move || { let _ = Sh::new("/usr/bin/open").arg(feedback_url(bug)).status(); });
 }
 
 fn status_text(on: bool) -> &'static str {
@@ -542,8 +571,11 @@ fn main() {
             let update_item = MenuItem::with_id(app, "check_update", menu_text("check_update", false), true, None::<&str>)?;
             ensure_login_item_default();
             let login_item = CheckMenuItem::with_id(app, "login_toggle", menu_text("login_toggle", false), true, login_item_on(), None::<&str>)?;
+            let fb_bug = MenuItem::with_id(app, "fb_bug", menu_text("fb_bug", false), true, None::<&str>)?;
+            let fb_idea = MenuItem::with_id(app, "fb_idea", menu_text("fb_idea", false), true, None::<&str>)?;
+            let feedback = Submenu::with_id_and_items(app, "feedback", menu_text("feedback", false), true, &[&fb_bug, &fb_idea])?;
             let quit = MenuItem::with_id(app, "quit", menu_text("quit", false), true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&status, &open, &settings_item, &rec_item, &login_item, &update_item, &quit])?;
+            let menu = Menu::with_items(app, &[&status, &open, &settings_item, &rec_item, &login_item, &update_item, &feedback, &quit])?;
             let login_for_menu = login_item.clone();
             let status_for_menu = status.clone();
             let rec_for_menu = rec_item.clone();
@@ -580,6 +612,8 @@ fn main() {
                         set_login_item(turning_on);
                         let _ = login_for_menu.set_checked(login_item_on());
                     }
+                    "fb_bug" => open_feedback(true),
+                    "fb_idea" => open_feedback(false),
                     "quit" => app.exit(0),
                     _ => {}
                 })
@@ -621,6 +655,7 @@ fn main() {
             let status_ticker = status.clone();
             // 언어가 바뀌면(팝오버 설정 → tray.json lang) 메뉴 문구를 바로 바꾸기 위한 항목들
             let lang_items = (open.clone(), settings_item.clone(), update_item.clone(), login_item.clone(), quit.clone());
+            let fb_items = (feedback.clone(), fb_bug.clone(), fb_idea.clone());
             let rec0 = recording;
             std::thread::spawn(move || {
                 let mut reader = live::Reader::new();
@@ -660,7 +695,11 @@ fn main() {
                             last_en = en_now;
                             let (o, s, u, lg, q) = lang_items.clone();
                             let (r, st) = (rec_ticker.clone(), status_ticker.clone());
+                            let (fb, fbb, fbi) = fb_items.clone();
                             let _ = handle.run_on_main_thread(move || {
+                                let _ = fb.set_text(menu_text("feedback", false));
+                                let _ = fbb.set_text(menu_text("fb_bug", false));
+                                let _ = fbi.set_text(menu_text("fb_idea", false));
                                 let on = recording_on();
                                 let _ = o.set_text(menu_text("open", false));
                                 let _ = s.set_text(menu_text("settings", false));

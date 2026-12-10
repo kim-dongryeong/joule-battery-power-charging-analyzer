@@ -1,0 +1,65 @@
+name: 오류 신고 / Bug report
+description: 잘못된 값, 멈춤, 화면 오류를 알려 주세요. / Something is wrong, stuck, or broken.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        신고해 주셔서 고맙습니다. 한국어나 영어 어느 쪽으로 쓰셔도 됩니다.
+        Thanks for reporting! Korean or English are both fine.
+
+        Joule 메뉴바 아이콘을 우클릭 → **피드백 보내기 → 오류 신고…** 로 열면 아래 버전 칸이 자동으로 채워집니다.
+        Opening this from the menu-bar icon (right-click → **Send Feedback → Report a Bug…**) fills in the version fields for you.
+
+        ⚠️ 이 글은 공개됩니다. 충전기 일련번호(Serial)처럼 개인 정보는 지우고 올려 주세요.
+        ⚠️ This issue is public — please remove anything personal (e.g. charger serial numbers) before posting.
+  - type: input
+    id: version
+    attributes:
+      label: Joule 버전 / Joule version
+      description: 팝오버 설정 맨 아래, 또는 메뉴의 업데이트 확인에서 볼 수 있습니다. / Shown at the bottom of the popover settings.
+      placeholder: "1.2.9"
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS 버전 / macOS version
+      description: Apple 메뉴 → 이 Mac에 관하여 / Apple menu → About This Mac
+      placeholder: "15.2"
+    validations:
+      required: true
+  - type: input
+    id: mac
+    attributes:
+      label: 맥 기종 / Mac model
+      description: 예) MacBook Air M2, MacBook Pro 14 M3 Pro, Intel MacBook Pro 2019
+      placeholder: "MacBook Air M2 (Mac14,2)"
+    validations:
+      required: true
+  - type: input
+    id: charger
+    attributes:
+      label: 충전기·보조배터리 (해당되면) / Charger or power bank (if relevant)
+      description: 제조사, 정격 W, 케이블 / brand, rated watts, cable
+      placeholder: "Apple 30W USB-C"
+  - type: textarea
+    id: what
+    attributes:
+      label: 무슨 일이 있었나요? / What happened?
+      description: 보이는 값과 기대한 값을 함께 적어 주시면 빨리 찾을 수 있습니다. / What you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 재현 방법 (알면) / Steps to reproduce (if known)
+      placeholder: |
+        1.
+        2.
+        3.
+  - type: textarea
+    id: extra
+    attributes:
+      label: 스크린샷·추가 정보 / Screenshots or anything else
+      description: 스크린샷은 이 칸에 끌어다 놓으면 첨부됩니다. / Drag screenshots into this box to attach them.

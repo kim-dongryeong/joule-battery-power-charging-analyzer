@@ -16,6 +16,7 @@ import { readLabels, setLabel, writeLabels, readKinds, setKind, writeKinds, appl
 import { userDataDir, cacheDir, appendSample } from './lib/paths.js';
 import { applyLiveSMC } from './lib/battery.js';
 import * as measure from './lib/measure.js';
+import { systemLang } from './lib/sysLang.js';
 import { generateDemo2Lines } from './scripts/gen-demo2.js';
 
 const MIME = {
@@ -539,7 +540,18 @@ export function startServer({ root, port } = {}) {
         return;
       }
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
-      res.end(JSON.stringify(readTray()));
+      res.end(JSON.stringify({ lang: systemLang(), ...readTray() }));   // 언어를 고른 적 없으면 macOS 선호 언어(파일에는 쓰지 않음)
+      return;
+    }
+
+    // 화면이 처음 그려지기 전에 언어를 알아야 첫 화면부터 맞는 언어로 나온다 — 2026-12-10.
+    // index.html·popover.html이 모듈보다 먼저 이 스크립트를 동기로 읽는다. 값 = 저장된 언어, 없으면 macOS 선호 언어.
+    // 브라우저 저장소(localStorage battLang)에 사용자가 고른 언어가 있으면 그쪽이 우선한다(web/i18n.js).
+    if (url.pathname === '/api/lang.js') {
+      const t = readTray();
+      const lang = typeof t.lang === 'string' && /^[a-z]{2,3}(-[A-Za-z]{2,4})?$/.test(t.lang) ? t.lang : systemLang();
+      res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' });
+      res.end(`window.JOULE_LANG=${JSON.stringify(lang)};`);
       return;
     }
 
