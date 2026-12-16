@@ -31,3 +31,16 @@ test('계약 중인 포트가 없으면(비-PD 5V 등) null', () => {
   assert.equal(parsePdSource(io([port(0, [0])], [fed(0, 0)])), null);
   assert.equal(parsePdSource(''), null);
 });
+
+// 2026-12-17 이 맥에 Xtorm 67W 보조배터리(Fuel Series 5)를 연결했을 때의 실제 PDO 목록.
+// 마지막 PDO(PPS)는 ioreg가 64비트 부호 없는 표기로 보여 주는데, Number로 읽으면 하위 비트가 깨졌다.
+test('Xtorm 67W: PPS PDO를 정확히 읽고(BigInt 하위 32비트), 고정 전원·PPS를 사람이 읽는 값으로 푼다', () => {
+  const pdos = [671191340, 184620, 246060, 307500, 409900, 416044, '18446744072662425916', 0, 0];
+  const r = parsePdSource(io([port(1669640492, pdos)], [fed(1, 1)]));
+  assert.equal(r.pdos[6], 0xC196213C);
+  assert.equal(r.pdoFlags, PDO_FLAG.drp | PDO_FLAG.unconstrained);
+  assert.deepEqual(r.offers.slice(0, 6), [
+    { type: 'fixed', v: 5, a: 3 }, { type: 'fixed', v: 9, a: 3 }, { type: 'fixed', v: 12, a: 3 },
+    { type: 'fixed', v: 15, a: 3 }, { type: 'fixed', v: 20, a: 3 }, { type: 'fixed', v: 20.3, a: 3 }]);
+  assert.deepEqual(r.offers[6], { type: 'pps', minV: 3.3, maxV: 20.3, a: 3 });
+});

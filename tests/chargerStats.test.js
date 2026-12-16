@@ -253,9 +253,10 @@ test('a) 같은 name+adapterId, 다른 계약 3개(듀얼포트 재협상) → �
   assert.equal(Math.max(...row.offeredMenu.map(p => p.w)), 35);
   // menuVariants: offeredMenu(35W)를 뺀 나머지 관측 메뉴들, 내림차순 — 듀얼포트 분배 관측치.
   // [{maxW, menu:[{v,a,w}]}] 형태로, 각 변형의 V·A 전체(축소 메뉴 자체)까지 담는다.
-  assert.deepEqual(row.menuVariants.map(v => v.maxW), [27, 17]);
+  // W는 전압×전류를 소수 한 자리로(2026-12-17 — 예전엔 정수 반올림이라 15V×1.83A=27.45W가 27W로 보였다).
+  assert.deepEqual(row.menuVariants.map(v => v.maxW), [27.5, 17.5]);
   assert.deepEqual(row.menuVariants[0].menu, [
-    { v: 5, a: 3, w: 15 }, { v: 9, a: 3, w: 27 }, { v: 15, a: 1.83, w: 27 }, { v: 20, a: 1.37, w: 27 },
+    { v: 5, a: 3, w: 15 }, { v: 9, a: 3, w: 27 }, { v: 15, a: 1.83, w: 27.5 }, { v: 20, a: 1.37, w: 27.4 },
   ]);
 });
 
@@ -578,4 +579,12 @@ test('8d) 같은 계약이 표시 비트 유무로 두 버킷에 나뉘어도 �
   assert.equal(rows[0].profiles.length, 1);
   assert.equal(rows[0].profiles[0].minutes, 18);
   assert.equal(rows[0].profiles[0].maxW, 80);
+});
+
+test('계약 W는 전압×전류를 소수 한 자리로 — macOS 정격 W(정수 반올림)를 쓰지 않는다(Xtorm 67W: 20.3V×3A = 60.9W)', async () => {
+  const { contractW } = await import('../lib/chargerStats.js');
+  assert.equal(contractW(20.3, 3), 60.9);
+  assert.equal(contractW(20, 3.25), 65);
+  assert.equal(contractW(20, 1.5), 30);
+  assert.equal(contractW(null, 3), null);
 });

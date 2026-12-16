@@ -832,10 +832,12 @@ function chargerLabel(key, meta) {
   const m = /^(\d+)W@(\S+?)V\//.exec(key || '');
   // 같은 물리 충전기라도 계약이 다르면(듀얼포트 35W→27W) 별도 프로필 — 이름만 쓰면 목록에
   // "35W USB-C Power Adapter"가 두 개 떠서 구분이 안 된다 → 이름 뒤에 계약을 병기
-  if (meta && meta.name) return m ? `${meta.name} · 계약 ${m[1]}W` : meta.name;
+  // W는 전압×전류(소수 한 자리)를 우선한다 — 키의 W는 macOS 정수 반올림값(20.3V×3A → 61W, 2026-12-17).
+  const w = m ? ((meta && meta.voltage != null && meta.current != null) ? Math.round(meta.voltage * meta.current * 10) / 10 : m[1]) : null;
+  if (meta && meta.name) return m ? `${meta.name} · 계약 ${w}W` : meta.name;
   if (key === 'unknown') return t('미상(과거 기록)');   // 어댑터 필드가 없던 시기의 충전 이력
   const tech = meta && meta.tech ? `${TECH_KO[meta.tech] || ''} ` : '';
-  return m ? `${tech}${m[1]}W (${m[2]}V)`.trim() : (key || '충전기');
+  return m ? `${tech}${w}W (${m[2]}V)`.trim() : (key || '충전기');
 }
 function renderChargeCard() {
   const box = document.getElementById('chgChart'); if (!box) return;
@@ -2222,7 +2224,12 @@ function powerRowsHTML(p) {
   const tech = p.familyCode ? adapterTechOf(p.familyCode) : null;
   if (tech) rows.push(['충전 기술', TECH_KO[tech] + (tech === 'usbc-5v' ? ' · 비-PD(5V 고정)' : tech === 'usbc-pd' ? ' · PD 협상' : '')]);
   else if (p.ac && p.adapterVnom != null) rows.push(['충전 기술', p.adapterVnom >= 8 ? `USB-C PD 추정 (${p.adapterVnom.toFixed(0)}V 협상)` : 'USB-C 5V 추정 · 비-PD 가능']);
-  if (p.adapterWnom != null) rows.push(['어댑터 · ioreg 공칭(계약)', sw(p.adapterWnom, p.adapterVnom, (p.adapterWnom && p.adapterVnom) ? p.adapterWnom / p.adapterVnom * 1000 : null, false)]);
+  // 계약 W는 전압×전류로 계산한다(소수 한 자리). macOS의 정격 W는 정수 반올림이라 20.3V×3A를 61W로 준다(2026-12-17).
+  if (p.adapterWnom != null) {
+    const cw = (p.adapterVnom != null && p.adapterAnom != null) ? Math.round(p.adapterVnom * p.adapterAnom * 10) / 10 : p.adapterWnom;
+    const ma = p.adapterAnom != null ? p.adapterAnom * 1000 : ((p.adapterWnom && p.adapterVnom) ? p.adapterWnom / p.adapterVnom * 1000 : null);
+    rows.push(['어댑터 · ioreg 공칭(계약)', sw(cw, p.adapterVnom, ma, false)]);
+  }
   if (p.adapterW != null) rows.push(['어댑터 · SMC 실측 PDTR', sw(p.adapterW, p.dcInV, p.dcInA != null ? p.dcInA * 1000 : null, false)]);
   const chgRow = chargerNicknameRow(p);   // (a) 별명 카드(기능 C)와 연결 — 매핑 실패/예시 데이터면 빈 문자열
   return rows.map(([k, v]) => `<tr><td class="k">${k}</td><td>${v}</td></tr>`).join('') + chgRow;

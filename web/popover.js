@@ -220,14 +220,21 @@ function powerCompareHTML(s) {
   const cmpRow = ([k, v, t]) => `<div class="cmp"><span${t ? ` title="${t}"` : ''}>${k}</span><b>${v}</b></div>`;
   let html = `<div class="sec">배터리 전력 (방식별)</div>` + bat.map(cmpRow).join('');
   if (s.ac) {
-    const nw = detail.adapterWatts, nv = detail.adapterVoltage;
+    const nv = detail.adapterVoltage, na = detail.adapter && detail.adapter.current;
+    const nw = contractWPop();   // 전압×전류(소수 한 자리) — macOS 정격 W는 정수 반올림(20.3V×3A → 61W)
     const adp = [
-      ['ioreg 공칭/정격', wva(nw, nv, (nw && nv) ? nw / nv * 1000 : null, false), '어댑터가 협상한 계약(공칭/정격) 값 — 실제 전달값이 아니라 최대 약속치.'],
+      ['ioreg 공칭/정격', wva(nw, nv, na != null ? na * 1000 : (nw && nv) ? nw / nv * 1000 : null, false), '어댑터가 협상한 계약(공칭/정격) 값 — 실제 전달값이 아니라 최대 약속치.'],
       ['SMC 실측 (PDTR·VD0R·ID0R)', wva(s.adapterW, s.dcInV, s.dcInA != null ? s.dcInA * 1000 : null, false), '지금 실제로 전달 중인 전력(PDTR)·전압(VD0R)·전류(ID0R) 실측.'],
     ];
     html += `<div class="sec">어댑터 전력 (방식별)</div>` + adp.map(cmpRow).join('');
   }
   return html;
+}
+// 충전기 계약 출력 W = 협상 전압 × 전류(소수 한 자리). macOS의 AdapterDetails Watts는 정수로 반올림돼 있어
+// Xtorm 67W 보조배터리의 20.3V×3A(60.9W)를 61W로 보낸다(kdr 지적 2026-12-17). 전류를 모르면 macOS 값을 쓴다.
+function contractWPop() {
+  const v = detail.adapterVoltage, a = detail.adapter && detail.adapter.current;
+  return (v != null && a != null) ? Math.round(v * a * 10) / 10 : (detail.adapterWatts != null ? +detail.adapterWatts : null);
 }
 // 상태 rows shared by list/gauge: remaining time + live temperature.
 function statusRows(s) {
@@ -262,7 +269,7 @@ function detailHTML(s) {
   // 컨디션은 '배터리' 건강 섹션으로 이동 · 설계 사이클 한도/시리얼은 뷰어로 이동(팝오버에서 제거)
   const rows = [];
   if (detail.manufactureDate) rows.push(['제조일', `${esc(detail.manufactureDate)}${detail.ageDays ? ` · ${Math.floor(detail.ageDays / 365)}년 ${Math.round((detail.ageDays % 365) / 30)}개월` : ''}`]);
-  if (s.ac && detail.adapterWatts) rows.push(['전원 어댑터', `${+detail.adapterWatts} W${detail.adapterName ? ' · ' + esc(detail.adapterName) : ''}`]);
+  if (s.ac && detail.adapterWatts) rows.push(['전원 어댑터', `${contractWPop()} W${detail.adapterName ? ' · ' + esc(detail.adapterName) : ''}`]);
   // 충전 기술 식별 (ioreg AdapterDetails.FamilyCode) — PD인지, 5V 저속인지, 계약과 제공 프로필까지
   const a = detail.adapter;
   if (s.ac && a) {
