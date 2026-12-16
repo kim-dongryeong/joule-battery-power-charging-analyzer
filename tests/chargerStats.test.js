@@ -588,3 +588,17 @@ test('계약 W는 전압×전류를 소수 한 자리로 — macOS 정격 W(정�
   assert.equal(contractW(20, 1.5), 30);
   assert.equal(contractW(null, 3), null);
 });
+
+test('8e) Xtorm 67W: 정격은 전압×전류(60.9W), 원본 PDO에서 푼 PPS 범위를 모델 행에 싣는다', () => {
+  const X = { adapterWnom: 61, adapterVnom: 20.3, adapterAnom: 3, familyCode: 'e000400a', adapterId: 0, pdoFlags: 20 };
+  const K = '61W@20V/e000400a#0';
+  const menu = [{ v: 5, a: 3 }, { v: 9, a: 3 }, { v: 12, a: 3 }, { v: 15, a: 3 }, { v: 20, a: 3 }, { v: 20.3, a: 3 }];
+  const adapters = { [K]: { name: 'pd charger', tech: 'usbc-pd', voltage: 20.3, current: 3, hvcMenu: menu,
+    pd: { offers: [{ type: 'fixed', v: 5, a: 3 }, { type: 'pps', minV: 3.3, maxV: 20.3, a: 3 }] } } };
+  const rows = aggregateChargers(acRun({ t0: 9_000_000, n: 15, adapter: X, adapterW: 50 }), adapters);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].ratedW, 60.9);
+  assert.equal(rows[0].profiles[0].wnom, 60.9);
+  assert.deepEqual(rows[0].pps, [{ minV: 3.3, maxV: 20.3, a: 3 }]);
+  assert.equal(rows[0].isPowerBank, true);
+});

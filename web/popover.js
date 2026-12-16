@@ -195,27 +195,28 @@ function rowsPower(s) {
     const v = s.dcInV ?? detail.adapterVoltage;
     const a = s.dcInA != null ? Math.round(s.dcInA * 1000)
       : (w != null && v) ? Math.round(w / v * 1000) : null;
-    const p = [w != null ? `${w.toFixed(1)}W` : null, v != null ? `${v.toFixed(2)}V` : null, a != null ? `${a}mA` : null].filter(Boolean);
+    const p = [w != null ? `${w.toFixed(1)}W` : null, v != null ? `${v.toFixed(2)}V` : null, a != null ? `${s.dcInA != null ? '' : '≈'}${a}mA` : null].filter(Boolean);
     if (p.length) r.push(['어댑터', p.join(' · ') + (w != null ? ' <i class="ld"></i>' : '')]);
   }
   const bp = s.powerW;
   const bw = bp == null ? null : Math.abs(bp) < 0.05 ? '0W' : `${bp > 0 ? '+' : '−'}${Math.abs(bp).toFixed(2)}W`;
-  const b = [bw, s.voltage != null ? `${s.voltage.toFixed(2)}V` : null, s.amperage != null ? `${s.amperage}mA` : null].filter(Boolean);
+  const b = [bw, s.voltage != null ? `${s.voltage.toFixed(2)}V` : null, s.amperage != null ? `${s.batLive ? '≈' : ''}${s.amperage}mA` : null].filter(Boolean);   // batLive: 수지 W÷전압으로 계산한 전류
   r.push(['배터리', (b.length ? b.join(' · ') : '–') + (s.batLive ? ' <i class="ld"></i>' : '')]);
   return r;
 }
 // 전력 비교 — 모든 측정 방식을 각각 표기해 눈으로 비교 (배터리 3방식 · 어댑터 2방식). 부호: +충전 −방전.
 function powerCompareHTML(s) {
   const V = s.voltage;
-  const wva = (w, v, a, signed) => w == null ? '–' :
+  // derived = 전류를 W÷V로 계산한 값 → "≈"로 실측과 구분(2026-12-17)
+  const wva = (w, v, a, signed, derived = false) => w == null ? '–' :
     [(signed ? `${w >= 0 ? '+' : '−'}${Math.abs(w).toFixed(2)}` : w.toFixed(2)) + 'W',
-     v != null ? `${v.toFixed(2)}V` : null, a != null ? `${Math.round(a)}mA` : null].filter(Boolean).join(' · ');
+     v != null ? `${v.toFixed(2)}V` : null, a != null ? `${derived ? '≈' : ''}${Math.round(a)}mA` : null].filter(Boolean).join(' · ');
   const charging = s.powerW != null ? s.powerW > 0.05 : !!s.charging;
   // 라벨은 짧게, 전체 용어·설명은 hover 툴팁(title — i18n이 title도 번역)으로
   const bat = [
-    ['어댑터−시스템 (수지)', wva(s.powerW, V, s.amperage, true), '에너지 수지: 어댑터 입력(PDTR) − 시스템 소비(PSTR) = 배터리로 드나드는 전력. +충전/−방전, 실시간.'],
+    ['어댑터−시스템 (수지)', wva(s.powerW, V, s.amperage, true, !!s.batLive), '에너지 수지: 어댑터 입력(PDTR) − 시스템 소비(PSTR) = 배터리로 드나드는 전력. +충전/−방전, 실시간.'],
     ['ioreg V×I (셀 실측)', wva(s.ioregW, V, s.ioregA, true), '배터리 셀의 전압×전류 직접 실측 (macOS ioreg). 정확하지만 ~60초마다 갱신.'],
-    ['PPBR (방전 전용)', s.ppbrW == null ? '–' : charging ? '충전 중 ~0 (방전 시만)' : wva(-s.ppbrW, V, V ? -s.ppbrW / V * 1000 : null, true), 'SMC PPBR: 배터리 버스 방전 전력 직접 실측. 방전 중엔 정확, 충전 중엔 ~0.'],
+    ['PPBR (방전 전용)', s.ppbrW == null ? '–' : charging ? '충전 중 ~0 (방전 시만)' : wva(-s.ppbrW, V, V ? -s.ppbrW / V * 1000 : null, true, true), 'SMC PPBR: 배터리 버스 방전 전력 직접 실측. 방전 중엔 정확, 충전 중엔 ~0.'],
   ];
   const cmpRow = ([k, v, t]) => `<div class="cmp"><span${t ? ` title="${t}"` : ''}>${k}</span><b>${v}</b></div>`;
   let html = `<div class="sec">배터리 전력 (방식별)</div>` + bat.map(cmpRow).join('');
@@ -223,7 +224,7 @@ function powerCompareHTML(s) {
     const nv = detail.adapterVoltage, na = detail.adapter && detail.adapter.current;
     const nw = contractWPop();   // 전압×전류(소수 한 자리) — macOS 정격 W는 정수 반올림(20.3V×3A → 61W)
     const adp = [
-      ['ioreg 공칭/정격', wva(nw, nv, na != null ? na * 1000 : (nw && nv) ? nw / nv * 1000 : null, false), '어댑터가 협상한 계약(공칭/정격) 값 — 실제 전달값이 아니라 최대 약속치.'],
+      ['ioreg 공칭/정격', wva(nw, nv, na != null ? na * 1000 : (nw && nv) ? nw / nv * 1000 : null, false, na == null), '어댑터가 협상한 계약(공칭/정격) 값 — 실제 전달값이 아니라 최대 약속치.'],
       ['SMC 실측 (PDTR·VD0R·ID0R)', wva(s.adapterW, s.dcInV, s.dcInA != null ? s.dcInA * 1000 : null, false), '지금 실제로 전달 중인 전력(PDTR)·전압(VD0R)·전류(ID0R) 실측.'],
     ];
     html += `<div class="sec">어댑터 전력 (방식별)</div>` + adp.map(cmpRow).join('');
@@ -279,7 +280,8 @@ function detailHTML(s) {
     if (a.manufacturer) bits.push(esc(a.manufacturer));
     rows.push(['충전 기술', bits.join(' · ')]);
     if (a.hvcMenu && a.hvcMenu.length) {   // 충전기가 제공하는 PD 프로필 목록 (PD 충전기만 노출)
-      rows.push(['제공 프로필', a.hvcMenu.map(p => `${p.v}V/${p.a}A`).join(' · ')]);
+      const pps = ((a.pd && a.pd.offers) || []).filter(o => o.type === 'pps').map(o => `PPS ${o.minV}–${o.maxV}V/${o.a}A`);   // 원본 PDO에서 푼 PPS(2026-12-17)
+      rows.push(['제공 프로필', [...a.hvcMenu.map(p => `${p.v}V/${p.a}A`), ...pps].join(' · ')]);
     }
   }
   if (detail.onHold) rows.push(['충전 상태', '🔵 최적화 충전(대기 중)']);

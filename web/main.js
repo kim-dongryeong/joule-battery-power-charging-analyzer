@@ -541,7 +541,9 @@ const wattValueOf = p => state.wattsRail === 'battery' ? battWatt(p) : p[wattFie
 //   ioreg = 셀 직접 실측 amperage(진짜 전압·전류 쌍) · 수지/혼합 = 그 방식의 W를 ioreg 전압으로 나눈 파생(SMC 0.5초라 반응 빠름).
 // A 오버레이가 W 그래프·팝오버 방식별 표와 같은 값을 보이도록 축 상한(overlayRanges)과 선(drawOverlayVA)이 이 헬퍼를 공유.
 const batAmpMa = p => {
-  if (state.powerMethod === 'ioreg') return p.amperage;
+  // ioreg 방식이면 ioreg 실측 전류. 앱이 SMC를 읽는 동안 amperage는 수지 방식 W÷전압으로 덮어써지므로(battery.js
+  // applyLiveSMC) 원래 실측값은 ioregA에 있다 — 2026-12-17 전에는 여기서 덮어쓴 값을 그려 W 그래프(ioregW)와 어긋났다.
+  if (state.powerMethod === 'ioreg') return p.ioregA ?? p.amperage;
   const v = p.voltage, w = battWatt(p);
   return (v && w != null) ? w / v * 1000 : null;
 };
@@ -1318,7 +1320,8 @@ function chgOfferedLine(c) {
   if (!c.offeredMenu || !c.offeredMenu.length) return '';
   const maxW = Math.max(...c.offeredMenu.map(p => p.w));
   const label = c.menuVariants && c.menuVariants.length ? '제공(단독)' : '제공';
-  return `<div class="chgMeta">${label}: ${fmtMenuMaxLine(c.offeredMenu, maxW)}</div>`;
+  const pps = (c.pps || []).map(p => `PPS ${p.minV}–${p.maxV}V·${p.a}A`).join(' · ');   // 전압을 세밀하게 조절하는 PPS(주로 휴대폰 고속 충전)
+  return `<div class="chgMeta">${label}: ${fmtMenuMaxLine(c.offeredMenu, maxW)}${pps ? ` · ${pps}` : ''}</div>`;
 }
 // "재협상 관측: 5V·3A · 9V·3A · 15V·1.83A · 20V·1.37A (최대 27W)" 다음 줄에
 // "           5V·3A · 9V·1.94A · 15V·1.16A · 20V·0.87A (최대 17W)" — 재협상(듀얼포트 분배·만충 등
@@ -2193,17 +2196,18 @@ tip.addEventListener('pointerup', () => { tipDrag = null; });
 // charge↔discharge). Rows whose method-field is absent (old data / on battery) are omitted.
 function powerRowsHTML(p) {
   const V = p.voltage;
-  const sw = (w, v, a, signed) => {
+  // derived = 전류를 센서로 잰 게 아니라 W÷V로 계산한 값 → "≈"를 붙여 실측과 구분한다(2026-12-17).
+  const sw = (w, v, a, signed, derived = false) => {
     if (w == null) return '–';
     const wt = signed ? `${w >= 0 ? '+' : '−'}${Math.abs(w).toFixed(2)}` : w.toFixed(2);
-    return [`${wt} W`, v != null ? `${v.toFixed(2)} V` : null, a != null ? `${Math.round(a)} mA` : null].filter(Boolean).join(' · ');
+    return [`${wt} W`, v != null ? `${v.toFixed(2)} V` : null, a != null ? `${derived ? '≈' : ''}${Math.round(a)} mA` : null].filter(Boolean).join(' · ');
   };
   const charging = p.powerW != null ? p.powerW > 0.05 : !!p.charging;
   const graphIs = state.powerMethod === 'hybrid' ? (charging ? 'balance' : 'ppbr') : state.powerMethod;
   const tag = k => graphIs === k ? ' <span class="pmg">그래프</span>' : '';
-  const rows = [['배터리 · 수지 PDTR−PSTR' + tag('balance'), sw(p.powerW, V, p.amperage, true)]];
+  const rows = [['배터리 · 수지 PDTR−PSTR' + tag('balance'), sw(p.powerW, V, p.amperage, true, p.ioregA != null)]];   // SMC를 읽은 기록이면 전류는 수지 W÷전압
   if (p.ioregW != null) rows.push(['배터리 · ioreg V×I' + tag('ioreg'), sw(p.ioregW, V, p.ioregA, true)]);
-  if (p.ppbrW != null) rows.push(['배터리 · PPBR 방전' + tag('ppbr'), charging ? '충전 중 ~0' : sw(-Math.abs(p.ppbrW), V, V ? -Math.abs(p.ppbrW) / V * 1000 : null, true)]);
+  if (p.ppbrW != null) rows.push(['배터리 · PPBR 방전' + tag('ppbr'), charging ? '충전 중 ~0' : sw(-Math.abs(p.ppbrW), V, V ? -Math.abs(p.ppbrW) / V * 1000 : null, true, true)]);
   if (p.systemW != null) rows.push(['시스템 PSTR', `${p.systemW.toFixed(1)} W`]);
   // 어댑터 신원: 'pd charger'·'usb host' 같은 일반 표기는 식별로 치지 않는다(충전기가 제품명을 보내지 않을 때
   // macOS가 채우는 이름). 2026-12-04: "Apple 인증(MFi) 아님"은 뺐다 — macOS는 인증 여부를 받지 않고, MFi는
@@ -2228,7 +2232,7 @@ function powerRowsHTML(p) {
   if (p.adapterWnom != null) {
     const cw = (p.adapterVnom != null && p.adapterAnom != null) ? Math.round(p.adapterVnom * p.adapterAnom * 10) / 10 : p.adapterWnom;
     const ma = p.adapterAnom != null ? p.adapterAnom * 1000 : ((p.adapterWnom && p.adapterVnom) ? p.adapterWnom / p.adapterVnom * 1000 : null);
-    rows.push(['어댑터 · ioreg 공칭(계약)', sw(cw, p.adapterVnom, ma, false)]);
+    rows.push(['어댑터 · ioreg 공칭(계약)', sw(cw, p.adapterVnom, ma, false, p.adapterAnom == null)]);
   }
   if (p.adapterW != null) rows.push(['어댑터 · SMC 실측 PDTR', sw(p.adapterW, p.dcInV, p.dcInA != null ? p.dcInA * 1000 : null, false)]);
   const chgRow = chargerNicknameRow(p);   // (a) 별명 카드(기능 C)와 연결 — 매핑 실패/예시 데이터면 빈 문자열
