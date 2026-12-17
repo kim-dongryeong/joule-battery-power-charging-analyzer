@@ -242,9 +242,27 @@ fn parse_pmset_pct(s: &str) -> Option<f64> {
 // menu-bar app) draws bar contents over the wallpaper, in light AND dark system mode. The shadow
 // is what keeps white legible on light backdrops, so no appearance detection is needed (an
 // AppleInterfaceStyle-based dark-ink variant looked alien next to the neighboring icons).
-const INK: (u8, u8, u8, u8) = (255, 255, 255, 255);
-const SHADOW: (u8, u8, u8, u8) = (0, 0, 0, 70);         // faint drop under body outlines
-const DIGIT_SHADOW: (u8, u8, u8, u8) = (0, 0, 0, 140);  // soft backing for digits/bolt/plug
+//
+// 2026-12-17 수정: 위 가정은 틀렸다. macOS 26 이후 메뉴바는 배경 화면 밝기에 따라 글자를 흰색 또는
+// 검은색으로 바꾸는데(옆의 타이틀 텍스트는 macOS가 그려 자동으로 바뀜), 이 아이콘만 흰색으로 남아
+// 밝은 회색 메뉴바에서 테두리와 숫자가 거의 안 보였다(kdr 보고). 그래서 상태 항목 버튼의
+// effectiveAppearance(= 지금 메뉴바가 밝은지 어두운지, 시스템 다크 모드 설정이 아님)를 main.rs가
+// 매 틱 읽어 알려 주고, 밝은 메뉴바일 때는 검은 잉크 + 옅은 흰 그림자로 그린다.
+// 설정 미리보기(write_preview)는 팝오버의 어두운 배경 위에 그려지므로 항상 흰 잉크를 쓴다.
+thread_local! { static LIGHT_INK: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+/// `light` = 메뉴바가 밝음 → 이 클로저 안에서 그리는 아이콘은 어두운 잉크를 쓴다.
+pub fn with_menubar_ink<R>(light: bool, f: impl FnOnce() -> R) -> R {
+    let prev = LIGHT_INK.with(|c| c.replace(light));
+    let r = f();
+    LIGHT_INK.with(|c| c.set(prev));
+    r
+}
+fn light_ink() -> bool { LIGHT_INK.with(|c| c.get()) }
+fn ink() -> (u8, u8, u8, u8) { if light_ink() { (0, 0, 0, 255) } else { (255, 255, 255, 255) } }
+// faint drop under body outlines
+fn shadow() -> (u8, u8, u8, u8) { if light_ink() { (255, 255, 255, 60) } else { (0, 0, 0, 70) } }
+// soft backing for digits/bolt/plug
+fn digit_shadow() -> (u8, u8, u8, u8) { if light_ink() { (255, 255, 255, 120) } else { (0, 0, 0, 140) } }
 
 // ---- anti-aliased rendering core -----------------------------------------------------------
 // The old pixel-art path (opaque rects on a tiny buffer) could never match the system icons —
@@ -458,7 +476,7 @@ fn stamp_power_fit(hi: &mut Hi, text: &str, size: f32, max_w: f32, cx: f32, cy: 
 }
 fn stamp_digits(hi: &mut Hi, text: &str, size: f32, cx: f32, cy: f32, c: (u8, u8, u8, u8), shadow: bool) {
     if sys_font().is_some() {
-        if shadow { let _ = stamp_text(hi, text, size, cx, cy + 0.7, DIGIT_SHADOW); }
+        if shadow { let _ = stamp_text(hi, text, size, cx, cy + 0.7, digit_shadow()); }
         let _ = stamp_text(hi, text, size, cx, cy, c);
         return;
     }
@@ -511,11 +529,11 @@ fn plug(hi: &mut Hi, cx: f32, top: f32, s: f32, c: (u8, u8, u8, u8)) {
 }
 fn charge_overlay_shape(hi: &mut Hi, l: &Live, cx: f32, cy: f32, w: f32, h: f32, slim: bool, bolt: u8) {
     if l.charging {
-        bolt_shape(hi, cx + 0.4, cy + 0.7, w, h, slim, bolt, DIGIT_SHADOW);
-        bolt_shape(hi, cx, cy, w, h, slim, bolt, INK);
+        bolt_shape(hi, cx + 0.4, cy + 0.7, w, h, slim, bolt, digit_shadow());
+        bolt_shape(hi, cx, cy, w, h, slim, bolt, ink());
     } else if l.full {
-        plug(hi, cx + 0.4, cy - h / 2.0 + 0.7, h, DIGIT_SHADOW);
-        plug(hi, cx, cy - h / 2.0, h, INK);
+        plug(hi, cx + 0.4, cy - h / 2.0 + 0.7, h, digit_shadow());
+        plug(hi, cx, cy - h / 2.0, h, ink());
     }
 }
 // erase variants of the overlay shapes — the same geometry enlarged by ~`r` and knocked out of
@@ -710,12 +728,15 @@ const DIGITS57: [[u8; 7]; 10] = [
 pub fn battery_pct_icon(l: &Live, colorize: bool, lpm: bool, bolt: u8, chg_mode: u8) -> (Vec<u8>, u32, u32) {
     let (w, h) = (80u32, 40u32);
     let mut hi = Hi::new(w, h);
-    let ink = fill_color(l, colorize, lpm);   // number colored by level / LPM
+    // number colored by level / LPM. 밝은 메뉴바에서는 연두·초록·노랑 숫자가 밝은 회색 위에서 흐려
+    // 같은 색상을 어둡게 눌러 쓴다(2026-12-17). 채움 색 자체는 바꾸지 않음 — 어두운 테두리가 감싸 잘 보임.
+    let num_ink = { let c = fill_color(l, colorize, lpm);
+        if light_ink() { let k = 0.62f32; ((c.0 as f32 * k) as u8, (c.1 as f32 * k) as u8, (c.2 as f32 * k) as u8, c.3) } else { c } };
     // thin rounded outline + nub, soft drop shadow under the white
-    hi.stroke_rrect(2.0, 4.8, 66.0, 36.8, 6.0, 2.0, SHADOW);
-    hi.fill_rrect(66.5, 16.8, 70.5, 24.8, 2.0, SHADOW);
-    hi.stroke_rrect(2.0, 4.0, 66.0, 36.0, 6.0, 2.0, INK);
-    hi.fill_rrect(66.5, 16.0, 70.5, 24.0, 2.0, INK);
+    hi.stroke_rrect(2.0, 4.8, 66.0, 36.8, 6.0, 2.0, shadow());
+    hi.fill_rrect(66.5, 16.8, 70.5, 24.8, 2.0, shadow());
+    hi.stroke_rrect(2.0, 4.0, 66.0, 36.0, 6.0, 2.0, ink());
+    hi.fill_rrect(66.5, 16.0, 70.5, 24.0, 2.0, ink());
     // left indicator so iconpct still shows charge state: bolt (charging) / plug (full), in ink.
     // 번개를 큼지막하게 → 그만큼 숫자 자리를 오른쪽으로 더 확보(ind)
     // iconpct는 채움이 없어 chg_fill은 4 윤곽선(어두운 테)·5 미니 배지만 의미가 있다 (나머지=기존).
@@ -729,18 +750,18 @@ pub fn battery_pct_icon(l: &Live, colorize: bool, lpm: bool, bolt: u8, chg_mode:
             4 | 6 => {   // 윤곽선: 잉크색 번개에 얇은 어두운 테 — 밝은 메뉴바에서도 또렷하게
                 let pts = bolt_pts(cx, 20.0, bw, bh, false, bolt);
                 fill_poly_dilated(&mut hi, &pts, 0.9, (10, 22, 4, 235));
-                hi.fill_poly(&pts, ink);
+                hi.fill_poly(&pts, num_ink);
             }
             5 => {   // 미니 배지: 좌측 — 기본 번개의 72%, 숫자 자리 확보
                 ind = 12.0;
-                bolt_shape(&mut hi, 12.0, 20.0, gw, gh, false, bolt, ink);
+                bolt_shape(&mut hi, 12.0, 20.0, gw, gh, false, bolt, num_ink);
             }
-            _ => bolt_shape(&mut hi, cx, 20.0, bw, bh, false, bolt, ink),
+            _ => bolt_shape(&mut hi, cx, 20.0, bw, bh, false, bolt, num_ink),
         }
     }
-    else if l.full { plug(&mut hi, 13.0, 9.0, 20.0, ink); }
+    else if l.full { plug(&mut hi, 13.0, 9.0, 20.0, num_ink); }
     let digits = format!("{}", l.pct.clamp(0.0, 100.0).round() as u32);
-    stamp_digits(&mut hi, &digits, 21.0, (6.0 + ind + 62.0) / 2.0, 20.0, ink, true);
+    stamp_digits(&mut hi, &digits, 21.0, (6.0 + ind + 62.0) / 2.0, 20.0, num_ink, true);
     hi.down()
 }
 
@@ -753,10 +774,10 @@ pub fn combo_icon(l: &Live, colorize: bool, lpm: bool, bolt: u8, chg_mode: u8) -
     let pct = l.pct.clamp(0.0, 100.0);
     let fill = fill_color(l, colorize, lpm);
     // rounded body + nub (shadowed), proportional fill with an air gap to the outline
-    hi.stroke_rrect(2.0, 4.8, 66.0, 36.8, 6.0, 2.0, SHADOW);
-    hi.fill_rrect(66.5, 16.8, 70.5, 24.8, 2.0, SHADOW);
-    hi.stroke_rrect(2.0, 4.0, 66.0, 36.0, 6.0, 2.0, INK);
-    hi.fill_rrect(66.5, 16.0, 70.5, 24.0, 2.0, INK);
+    hi.stroke_rrect(2.0, 4.8, 66.0, 36.8, 6.0, 2.0, shadow());
+    hi.fill_rrect(66.5, 16.8, 70.5, 24.8, 2.0, shadow());
+    hi.stroke_rrect(2.0, 4.0, 66.0, 36.0, 6.0, 2.0, ink());
+    hi.fill_rrect(66.5, 16.0, 70.5, 24.0, 2.0, ink());
     let fw = (56.0 * pct as f32 / 100.0).max(3.0);
     let fx = 6.0 + fw;   // fill edge x — chg_fill 모드들이 참조
     hi.fill_rrect(6.0, 8.0, fx, 32.0, 3.0, fill);
@@ -792,9 +813,9 @@ pub fn combo_icon(l: &Live, colorize: bool, lpm: bool, bolt: u8, chg_mode: u8) -
                 }
             }
             4 => {   // 윤곽선: 컷아웃 없음 — 얇은 어두운 테만, 채움 손실은 실루엣뿐
-                bolt_shape(&mut hi, cx + 0.4, 20.7, bw, bh, false, bolt, DIGIT_SHADOW);
+                bolt_shape(&mut hi, cx + 0.4, 20.7, bw, bh, false, bolt, digit_shadow());
                 fill_poly_dilated(&mut hi, &pts, 0.9, OUTLINE);
-                hi.fill_poly(&pts, INK);
+                hi.fill_poly(&pts, ink());
             }
             5 => {   // 미니 배지: 오른쪽 빈 영역 — 두께×0.894 (기본 번개의 72%), 숫자는 중앙 유지
                 ind = 0.0;
@@ -802,9 +823,9 @@ pub fn combo_icon(l: &Live, colorize: bool, lpm: bool, bolt: u8, chg_mode: u8) -
                 charge_overlay_cut_r(&mut hi, l, gx, 20.0, gw, gh, 1.2, false, bolt, bolt_clip);
             }
             6 => {   // 하이브리드: 윤곽선 + 온도계 채색
-                bolt_shape(&mut hi, cx + 0.4, 20.7, bw, bh, false, bolt, DIGIT_SHADOW);
+                bolt_shape(&mut hi, cx + 0.4, 20.7, bw, bh, false, bolt, digit_shadow());
                 fill_poly_dilated(&mut hi, &pts, 0.9, OUTLINE);
-                hi.fill_poly(&pts, INK);
+                hi.fill_poly(&pts, ink());
                 fill_poly_clip(&mut hi, &pts, fill, (4.0, 6.0, fx, 34.0));
             }
             _ => charge_overlay_cut(&mut hi, l, cx, 20.0, bw, bh, bolt, bolt_clip),
@@ -814,7 +835,7 @@ pub fn combo_icon(l: &Live, colorize: bool, lpm: bool, bolt: u8, chg_mode: u8) -
     }
     let digits = format!("{}", pct.round() as u32);
     stamp_digits_cut(&mut hi, &digits, 21.0, (6.0 + ind + 62.0) / 2.0, 20.0, 1.0, CLIP);
-    stamp_digits(&mut hi, &digits, 21.0, (6.0 + ind + 62.0) / 2.0, 20.0, INK, true);
+    stamp_digits(&mut hi, &digits, 21.0, (6.0 + ind + 62.0) / 2.0, 20.0, ink(), true);
     hi.down()
 }
 
@@ -826,7 +847,7 @@ pub fn stack_icon(l: &Live, colorize: bool, lpm: bool, deco: bool, bolt: u8, chg
     let mut hi = Hi::new(w, h);
     let pct = l.pct.clamp(0.0, 100.0);
     let fill = fill_color(l, colorize, lpm);
-    let dcol = if deco && (l.charging || l.full || lpm) { fill } else { INK };
+    let dcol = if deco && (l.charging || l.full || lpm) { fill } else { ink() };
     let digits = format!("{}", pct.round() as u32);
     stamp_digits(&mut hi, &digits, 19.0, 22.0, 7.3, dcol, deco);
     // mini rounded battery below — digits hug the ceiling and the body takes every remaining
@@ -836,8 +857,8 @@ pub fn stack_icon(l: &Live, colorize: bool, lpm: bool, deco: bool, bolt: u8, chg
     let body_sh = (0u8, 0u8, 0u8, 95u8);
     hi.stroke_rrect(1.0, 15.7, 41.0, 36.0, 5.0, 2.0, body_sh);
     hi.fill_rrect(41.5, 22.2, 44.0, 28.2, 1.5, body_sh);
-    hi.stroke_rrect(1.0, 15.0, 41.0, 35.3, 5.0, 2.0, INK);
-    hi.fill_rrect(41.5, 21.5, 44.0, 27.5, 1.5, INK);
+    hi.stroke_rrect(1.0, 15.0, 41.0, 35.3, 5.0, 2.0, ink());
+    hi.fill_rrect(41.5, 21.5, 44.0, 27.5, 1.5, ink());
     // slim air gap (1px) so the visible fill mass carries the body's height
     let fw = (34.0 * pct as f32 / 100.0).max(2.5);
     let fx = 4.0 + fw;   // fill edge x — chg_fill 모드들이 참조
@@ -866,17 +887,17 @@ pub fn stack_icon(l: &Live, colorize: bool, lpm: bool, deco: bool, bolt: u8, chg
                 charge_overlay_cut(&mut hi, l, cx, 26.0, bw, bh, bolt, bolt_clip);
             }
             4 => {   // 윤곽선
-                bolt_shape(&mut hi, 21.4, 26.7, bw, bh, false, bolt, DIGIT_SHADOW);
+                bolt_shape(&mut hi, 21.4, 26.7, bw, bh, false, bolt, digit_shadow());
                 fill_poly_dilated(&mut hi, &pts, 0.8, OUTLINE);
-                hi.fill_poly(&pts, INK);
+                hi.fill_poly(&pts, ink());
             }
             5 => {   // 미니 배지: 오른쪽 끝, 두께×0.894 (= wstack 배지)
                 charge_overlay_cut_r(&mut hi, l, 33.0, 26.0, gw, gh, 1.5, false, bolt, SCLIP);
             }
             6 => {   // 하이브리드
-                bolt_shape(&mut hi, 21.4, 26.7, bw, bh, false, bolt, DIGIT_SHADOW);
+                bolt_shape(&mut hi, 21.4, 26.7, bw, bh, false, bolt, digit_shadow());
                 fill_poly_dilated(&mut hi, &pts, 0.8, OUTLINE);
-                hi.fill_poly(&pts, INK);
+                hi.fill_poly(&pts, ink());
                 fill_poly_clip(&mut hi, &pts, fill, (3.0, 17.0, fx, 33.3));
             }
             _ => charge_overlay_cut(&mut hi, l, 21.0, 26.0, bw, bh, bolt, bolt_clip),
@@ -903,15 +924,15 @@ pub fn wstack_icon(l: &Live, colorize: bool, lpm: bool, w_val: f64, signed: bool
         if w_val.abs() < 0.05 { "0W".into() }
         else { format!("{}{:.1}W", if w_val > 0.0 { "+" } else { "−" }, w_val.abs()) }
     } else { format!("{:.1}W", w_val.max(0.0)) };
-    stamp_power_fit(&mut hi, &wtxt, 15.5, 46.0, 24.0, 6.6, INK, true, small_unit);
+    stamp_power_fit(&mut hi, &wtxt, 15.5, 46.0, 24.0, 6.6, ink(), true, small_unit);
     // bottom: mini rounded battery, fill by level, with the level % inside (combo-style).
     // Pushed 1px toward the canvas floor so the bolt's tip (and its transparent cutout)
     // clears the power digits above; the clip top guards the digits explicitly.
     let body_sh = (0u8, 0u8, 0u8, 95u8);
     hi.stroke_rrect(1.0, 16.7, 45.0, 37.0, 5.0, 2.0, body_sh);
     hi.fill_rrect(45.5, 23.2, 48.0, 29.2, 1.5, body_sh);
-    hi.stroke_rrect(1.0, 16.0, 45.0, 36.3, 5.0, 2.0, INK);
-    hi.fill_rrect(45.5, 22.5, 48.0, 28.5, 1.5, INK);
+    hi.stroke_rrect(1.0, 16.0, 45.0, 36.3, 5.0, 2.0, ink());
+    hi.fill_rrect(45.5, 22.5, 48.0, 28.5, 1.5, ink());
     let fw = (40.0 * pct as f32 / 100.0).max(2.5);
     let fx = 4.0 + fw;   // fill edge x — 저잔량 가시성 모드들이 참조
     hi.fill_rrect(4.0, 19.0, fx, 33.3, 3.0, fill);
@@ -948,9 +969,9 @@ pub fn wstack_icon(l: &Live, colorize: bool, lpm: bool, w_val: f64, signed: bool
                 }
             }
             4 => {   // 윤곽선 번개: 컷아웃 없음 — 얇은 어두운 테두리만, 채움 손실은 실루엣뿐
-                bolt_shape(&mut hi, cx + 0.4, 26.9, 13.5, 25.2, true, bolt, DIGIT_SHADOW);
+                bolt_shape(&mut hi, cx + 0.4, 26.9, 13.5, 25.2, true, bolt, digit_shadow());
                 fill_poly_dilated(&mut hi, &pts, 0.9, OUTLINE);
-                hi.fill_poly(&pts, INK);
+                hi.fill_poly(&pts, ink());
                 dcx = (3.0 + 15.5 + 43.0) / 2.0;
             }
             5 => {   // 미니 배지: 작은 번개를 우상단 모서리에 — 채움·숫자 불간섭
@@ -959,9 +980,9 @@ pub fn wstack_icon(l: &Live, colorize: bool, lpm: bool, w_val: f64, signed: bool
                 dcx = 21.0;   // 숫자는 중앙 근처(배지와 겹치지 않게 살짝 왼쪽)
             }
             6 => {   // 하이브리드: 윤곽선(컷아웃 없음) + 온도계 채색
-                bolt_shape(&mut hi, cx + 0.4, 26.9, 13.5, 25.2, true, bolt, DIGIT_SHADOW);
+                bolt_shape(&mut hi, cx + 0.4, 26.9, 13.5, 25.2, true, bolt, digit_shadow());
                 fill_poly_dilated(&mut hi, &pts, 0.9, OUTLINE);
-                hi.fill_poly(&pts, INK);
+                hi.fill_poly(&pts, ink());
                 fill_poly_clip(&mut hi, &pts, fill, (0.0, 13.4, fx, 39.0));
                 dcx = (3.0 + 15.5 + 43.0) / 2.0;
             }
@@ -976,7 +997,7 @@ pub fn wstack_icon(l: &Live, colorize: bool, lpm: bool, w_val: f64, signed: bool
     }
     let digits = format!("{}", pct.round() as u32);
     stamp_digits_cut(&mut hi, &digits, 16.2, dcx, 26.3, 1.0, WCLIP);   // 1px rim in the fill
-    stamp_digits(&mut hi, &digits, 16.2, dcx, 26.3, INK, true);        // level % inside the battery
+    stamp_digits(&mut hi, &digits, 16.2, dcx, 26.3, ink(), true);        // level % inside the battery
     hi.down()
 }
 
@@ -991,10 +1012,10 @@ pub fn battery_icon(l: &Live, colorize: bool, xl: bool, lpm: bool, bolt: u8, chg
     let fill = fill_color(l, colorize, lpm);
     // rounded body + nub (shadowed). XL uses a smaller vertical margin so the body is taller.
     let m = if xl { 2.0f32 } else { 6.0 };
-    hi.stroke_rrect(2.0, m + 0.8, 66.0, 40.0 - m + 0.8, 6.0, 2.0, SHADOW);
-    hi.fill_rrect(66.5, 16.8, 70.5, 24.8, 2.0, SHADOW);
-    hi.stroke_rrect(2.0, m, 66.0, 40.0 - m, 6.0, 2.0, INK);
-    hi.fill_rrect(66.5, 16.0, 70.5, 24.0, 2.0, INK);
+    hi.stroke_rrect(2.0, m + 0.8, 66.0, 40.0 - m + 0.8, 6.0, 2.0, shadow());
+    hi.fill_rrect(66.5, 16.8, 70.5, 24.8, 2.0, shadow());
+    hi.stroke_rrect(2.0, m, 66.0, 40.0 - m, 6.0, 2.0, ink());
+    hi.fill_rrect(66.5, 16.0, 70.5, 24.0, 2.0, ink());
     // fill with an air gap to the outline (macOS's own battery-icon grammar)
     let fw = (56.0 * pct as f32 / 100.0).max(3.0);
     let fx = 6.0 + fw;   // fill edge x — chg_fill 모드들이 참조
@@ -1024,18 +1045,18 @@ pub fn battery_icon(l: &Live, colorize: bool, xl: bool, lpm: bool, bolt: u8, chg
                 charge_overlay_cut(&mut hi, l, cx, 20.0, bw, bh, bolt, clip);
             }
             4 => {   // 윤곽선
-                bolt_shape(&mut hi, 34.4, 20.7, bw, bh, false, bolt, DIGIT_SHADOW);
+                bolt_shape(&mut hi, 34.4, 20.7, bw, bh, false, bolt, digit_shadow());
                 fill_poly_dilated(&mut hi, &pts, 0.9, OUTLINE);
-                hi.fill_poly(&pts, INK);
+                hi.fill_poly(&pts, ink());
             }
             5 => {   // 미니 배지: 오른쪽에, 두께×0.894 (기본 번개의 72%)
                 let gx = 64.0 - gw / 2.0 - 2.0;
                 charge_overlay_cut_r(&mut hi, l, gx, 20.0, gw, gh, 1.5, false, bolt, clip);
             }
             6 => {   // 하이브리드
-                bolt_shape(&mut hi, 34.4, 20.7, bw, bh, false, bolt, DIGIT_SHADOW);
+                bolt_shape(&mut hi, 34.4, 20.7, bw, bh, false, bolt, digit_shadow());
                 fill_poly_dilated(&mut hi, &pts, 0.9, OUTLINE);
-                hi.fill_poly(&pts, INK);
+                hi.fill_poly(&pts, ink());
                 fill_poly_clip(&mut hi, &pts, fill, (4.0, m + 2.0, fx, 38.0 - m));
             }
             _ => charge_overlay_cut(&mut hi, l, 34.0, 20.0, bw, bh, bolt, clip),
@@ -1127,10 +1148,10 @@ pub fn bar_glyph(l: &Live, colorize: bool, lpm: bool, bolt: u8, chg_mode: u8) ->
     let pct = l.pct.clamp(0.0, 100.0);
     let fill = fill_color(l, colorize, lpm);
     // upright rounded cell + top terminal, fill rising from the bottom behind an air gap
-    hi.stroke_rrect(6.0, 3.3, 22.0, 38.8, 5.0, 2.0, SHADOW);
-    hi.fill_rrect(10.0, 0.8, 18.0, 3.3, 1.2, SHADOW);
-    hi.stroke_rrect(6.0, 2.5, 22.0, 38.0, 5.0, 2.0, INK);
-    hi.fill_rrect(10.0, 0.0, 18.0, 2.5, 1.2, INK);
+    hi.stroke_rrect(6.0, 3.3, 22.0, 38.8, 5.0, 2.0, shadow());
+    hi.fill_rrect(10.0, 0.8, 18.0, 3.3, 1.2, shadow());
+    hi.stroke_rrect(6.0, 2.5, 22.0, 38.0, 5.0, 2.0, ink());
+    hi.fill_rrect(10.0, 0.0, 18.0, 2.5, 1.2, ink());
     let fh = (27.5f32 * pct as f32 / 100.0).max(2.5);
     let fy = 34.0 - fh;   // fill top edge y — chg_fill 모드들이 참조 (세로형이라 수위선도 가로선)
     hi.fill_rrect(10.0, fy, 18.0, 34.0, 2.0, fill);
@@ -1152,17 +1173,17 @@ pub fn bar_glyph(l: &Live, colorize: bool, lpm: bool, bolt: u8, chg_mode: u8) ->
                 fill_poly_clip(&mut hi, &pts, fill, (8.0, fy, 20.0, 36.0));
             }
             4 => {   // 윤곽선
-                bolt_shape(&mut hi, 14.4, 20.7, 11.0, 27.0, false, bolt, DIGIT_SHADOW);
+                bolt_shape(&mut hi, 14.4, 20.7, 11.0, 27.0, false, bolt, digit_shadow());
                 fill_poly_dilated(&mut hi, &pts, 0.9, OUTLINE);
-                hi.fill_poly(&pts, INK);
+                hi.fill_poly(&pts, ink());
             }
             5 => {   // 미니 배지: 위쪽(빈 영역)에, 최소 크기 = wstack 배지 (폭 제약으로 비례 확대는 생략)
                 charge_overlay_cut_r(&mut hi, l, 14.0, 13.0, 11.8, 18.5, 1.2, false, bolt, BCLIP);
             }
             6 => {   // 하이브리드
-                bolt_shape(&mut hi, 14.4, 20.7, 11.0, 27.0, false, bolt, DIGIT_SHADOW);
+                bolt_shape(&mut hi, 14.4, 20.7, 11.0, 27.0, false, bolt, digit_shadow());
                 fill_poly_dilated(&mut hi, &pts, 0.9, OUTLINE);
-                hi.fill_poly(&pts, INK);
+                hi.fill_poly(&pts, ink());
                 fill_poly_clip(&mut hi, &pts, fill, (8.0, fy, 20.0, 36.0));
             }
             _ => charge_overlay_cut(&mut hi, l, 14.0, 20.0, 11.0, 27.0, bolt, BCLIP),   // 기존 · 3 스왑
@@ -1203,6 +1224,52 @@ mod tests {
 
     fn live(pct: f64, min: Option<i64>, watts: f64) -> Live {
         Live { ok: true, pct, watts, discharging: watts > 0.0, time_min: min, ..Default::default() }
+    }
+
+    // 밝은 메뉴바(2026-12-17 kdr 보고): 밝은 잉크 모드에서 테두리가 어둡게 그려지는지, 기본(어두운
+    // 메뉴바)은 예전처럼 흰색인지, 그리고 with_menubar_ink가 끝나면 원래 모드로 돌아오는지.
+    #[test]
+    fn menubar_ink_follows_appearance() {
+        let l = live(55.0, None, 8.0);
+        let darkest = |buf: &[u8]| buf.chunks(4).filter(|p| p[3] > 200).map(|p| p[0] as u32 + p[1] as u32 + p[2] as u32).min().unwrap();
+        let brightest = |buf: &[u8]| buf.chunks(4).filter(|p| p[3] > 200).map(|p| p[0] as u32 + p[1] as u32 + p[2] as u32).max().unwrap();
+        for w in ["icon", "iconpct", "combo", "stack", "wstack", "bar"] {
+            let (dark_bar, _, _) = menu_icon(&l, true, w, false, false, false, 7.5, false, 0, 0, false).unwrap();
+            let (light_bar, _, _) = with_menubar_ink(true, || menu_icon(&l, true, w, false, false, false, 7.5, false, 0, 0, false).unwrap());
+            assert!(brightest(&dark_bar) >= 750, "{w}: 어두운 메뉴바는 흰 잉크");
+            assert!(darkest(&light_bar) <= 30, "{w}: 밝은 메뉴바는 검은 잉크");
+            assert_ne!(dark_bar, light_bar, "{w}");
+            // 잉크 모드가 새지 않음: 다시 기본 그리기는 처음과 같아야 함
+            let (again, _, _) = menu_icon(&l, true, w, false, false, false, 7.5, false, 0, 0, false).unwrap();
+            assert_eq!(dark_bar, again, "{w}");
+        }
+    }
+
+    // 사람이 눈으로 확인할 합성 그림: JOULE_INK_DUMP=<폴더> 일 때만 PPM 저장(기본 테스트는 쓰지 않음)
+    #[test]
+    fn dump_menubar_ink_samples() {
+        let Ok(dir) = std::env::var("JOULE_INK_DUMP") else { return };
+        let states = [live(55.0, None, 8.0), Live { ok: true, pct: 35.0, charging: true, ..Default::default() }];
+        for (bg_name, bg, light) in [("lightbar", [214u8, 214, 216], true), ("darkbar", [40u8, 40, 44], false), ("lightbar_old", [214u8, 214, 216], false)] {
+            let mut rows: Vec<(Vec<u8>, u32, u32)> = vec![];
+            for st in &states { for w in ["icon", "iconpct", "combo", "stack", "wstack", "bar"] {
+                rows.push(with_menubar_ink(light, || menu_icon(st, true, w, false, false, false, 7.5, false, 0, 0, false).unwrap()));
+            }}
+            let gap = 12u32; let tw: u32 = rows.iter().map(|r| r.1 + gap).sum::<u32>() + gap; let th = rows.iter().map(|r| r.2).max().unwrap() + 2 * gap;
+            let mut out = vec![0u8; (tw * th * 3) as usize];
+            for px in out.chunks_mut(3) { px.copy_from_slice(&bg); }
+            let mut x0 = gap;
+            for (buf, w, h) in &rows {
+                for y in 0..*h { for x in 0..*w {
+                    let i = ((y * w + x) * 4) as usize; let a = buf[i + 3] as f32 / 255.0;
+                    let o = (((y + gap) * tw + x0 + x) * 3) as usize;
+                    for k in 0..3 { out[o + k] = (buf[i + k] as f32 * a + out[o + k] as f32 * (1.0 - a)).round() as u8; }
+                }}
+                x0 += w + gap;
+            }
+            let mut f = format!("P6\n{tw} {th}\n255\n").into_bytes(); f.extend(out);
+            std::fs::write(format!("{dir}/{bg_name}.ppm"), f).unwrap();
+        }
     }
 
     // old tray.json (no text_* keys) must keep its legacy `info` meaning through title_items

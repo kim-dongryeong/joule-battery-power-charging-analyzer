@@ -711,8 +711,6 @@
   "채움": "Fill",
   "채움+숫자": "Fill + number",
   "테두리+숫자": "Outline + number",
-  "숫자↑아이콘": "Number↑icon",
-  "전력↑잔량": "Power↑level",
   "세로 막대": "Vertical bar",
   "텍스트만": "Text only",
   "넓음": "Wide",
@@ -724,7 +722,6 @@
   "아이콘 없음": "No icon",
   "시스템 전력": "System power",
   "배터리 전력": "Battery power",
-  "위 숫자 전력": "Top number power",
   "양수(+)는 충전, 음수(−)는 방전 — 배터리로 드나드는 전력": "Positive (+) = charging, negative (−) = discharging — power in/out of the battery",
   "배터리 전력은 부호로 방향을 나타내요 — 양수(+)는 충전, 음수(−)는 방전. 시스템 전력은 항상 양수(소비)예요.": "Battery power is signed — positive (+) charging, negative (−) discharging. System power is always positive (consumption).",
   "잔량 %": "Level %",
@@ -983,5 +980,14 @@
   "현재 충전기로 되돌리기": "Back to the current charger",
   "그 충전기": "That charger",
   "충전기 가정": "Assumed charger",
-  "(다른 충전기라면…에서 고름)": "(chosen under “With another charger…”)"
+  "(다른 충전기라면…에서 고름)": "(chosen under “With another charger…”)",
+  "숫자+아이콘": "Number + icon",
+  "숫자가 위 · 좁음": "Number on top · narrow",
+  "위: 시스템 소비 W": "Top: system draw W",
+  "위: 배터리 충·방전 W": "Top: battery in/out W",
+  "위에 표시할 전력": "Power shown on top",
+  "시스템 소비": "System draw",
+  "배터리 충·방전": "Battery in/out",
+  "맥북 전체가 지금 쓰고 있는 전력 — 항상 양수": "Power the whole Mac is using right now — always positive",
+  "배터리로 드나드는 전력 — 양수(+)는 충전, 음수(−)는 방전": "Power flowing into or out of the battery — positive (+) is charging, negative (−) is discharging"
 }

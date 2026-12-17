@@ -455,8 +455,11 @@ const pctOpts = steps => steps.map(v => [String(v), v === 0 ? '끄기' : `${v}%`
 // 미리보기(트레이 렌더러가 덤프한 진짜 픽셀)로 결과를 확인하고 고른다.
 const WIDGETS = [
   ['icon', '채움', '넓음'], ['combo', '채움+숫자', '최다 정보'], ['iconpct', '테두리+숫자', 'macOS풍'],
-  ['stack', '숫자↑아이콘', '좁음'], ['wstack', '전력↑잔량', '전력+잔량'], ['bar', '세로 막대', '가장 좁음'], ['text', '텍스트만', '아이콘 없음'],
+  ['stack', '숫자+아이콘', '숫자가 위 · 좁음'], ['wstack', '전력+잔량', null], ['bar', '세로 막대', '가장 좁음'], ['text', '텍스트만', '아이콘 없음'],
 ];
+// 전력+잔량 모양은 위 숫자가 어떤 전력인지 고를 수 있어 설명이 그 선택을 따라간다 — '전력'만으로는
+// 무슨 전력인지 헷갈린다는 kdr 지적(2026-12-17)
+const w7Sub = () => cfg.w7_src === 'bat' ? '위: 배터리 충·방전 W' : '위: 시스템 소비 W';
 const PV_SIMS = [['cur', '현재'], ['chg', '충전'], ['low', '부족'], ['lpm', '저전력']];
 const widgetHasDigits = w => w === 'combo' || w === 'iconpct' || w === 'stack' || w === 'wstack';
 
@@ -472,7 +475,7 @@ function menubarHTML() {
       PV_SIMS.map(([k, l]) => `<button data-sim="${k}" class="${pvSim === k ? 'on' : ''}">${l}</button>`).join('')}</span></div>
     <div class="ssub">모양</div>
     <div class="gal">${WIDGETS.map(([k, l, sub]) =>
-      `<button data-w="${k}" class="${cfg.widget === k ? 'on' : ''}" aria-pressed="${cfg.widget === k}"><span class="gth" data-gth="${k}"></span><span class="glb">${l}<small>${sub}</small></span></button>`).join('')}</div>
+      `<button data-w="${k}" class="${cfg.widget === k ? 'on' : ''}" aria-pressed="${cfg.widget === k}"><span class="gth" data-gth="${k}"></span><span class="glb">${l}<small>${sub ?? w7Sub()}</small></span></button>`).join('')}</div>
     <div class="ssub">옆에 붙는 텍스트</div>
     <div class="chips">
       ${digitsIn ? chip('pct', '잔량 %', true, true, '아이콘에 포함')
@@ -491,7 +494,7 @@ function menubarHTML() {
     <div class="srow"><span>상태별 색상</span>${tglEl('colorize', cfg.colorize)}</div>
     ${cfg.widget === 'icon' ? `<div class="srow"><span>큰 아이콘</span>${tglEl('glyph_xl', cfg.glyph_xl)}</div>` : ''}
     ${cfg.widget === 'stack' ? `<div class="srow"><span>숫자 색·테두리</span>${tglEl('digit_deco', cfg.digit_deco)}</div>` : ''}
-    ${cfg.widget === 'wstack' ? `<div class="srow"><span>위 숫자 전력</span><span class="subseg"><button data-w7="sys" class="${cfg.w7_src !== 'bat' ? 'on' : ''}">시스템</button><button data-w7="bat" class="${cfg.w7_src === 'bat' ? 'on' : ''}">배터리</button></span></div>` : ''}
+    ${cfg.widget === 'wstack' ? `<div class="srow"><span>위에 표시할 전력</span><span class="subseg"><button data-w7="sys" class="${cfg.w7_src !== 'bat' ? 'on' : ''}" title="맥북 전체가 지금 쓰고 있는 전력 — 항상 양수">시스템 소비</button><button data-w7="bat" class="${cfg.w7_src === 'bat' ? 'on' : ''}" title="배터리로 드나드는 전력 — 양수(+)는 충전, 음수(−)는 방전">배터리 충·방전</button></span></div>` : ''}
     <div class="srow"><span>충전 번개</span><span class="subseg"><button data-bolt="classic" class="${!['bold', 'zap'].includes(cfg.bolt_style) ? 'on' : ''}" title="가늘고 긴 Stats식 번개">기본</button><button data-bolt="bold" class="${cfg.bolt_style === 'bold' ? 'on' : ''}" title="넓적한 만화체 번개 — David Bowie 'Aladdin Sane' 스타일">Bowie</button><button data-bolt="zap" class="${cfg.bolt_style === 'zap' ? 'on' : ''}" title="각진 6꼭지점 번개 — 참조 아트에서 추출한 날카로운 실루엣">Zap</button></span></div>
     ${cfg.widget !== 'text' ? `<div class="srow"><span title="충전 중 잔량이 낮으면 채움이 번개에 가려요 — 이때의 표시 방식">충전 표시 (저잔량)</span>${selEl('data-c', 'chg_fill', cfg.chg_fill || 'current', [
       // 채움이 없는 iconpct는 1·5·6만, 세로 막대는 번개가 셀을 거의 채워 스왑 이동이 무의미 → 비활성

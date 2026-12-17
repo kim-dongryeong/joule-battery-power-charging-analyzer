@@ -16,7 +16,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 fontdue = "0.9"
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", default-features = false, features = ["NSApplication", "NSWorkspace", "NSRunningApplication", "NSFont", "NSAttributedString", "NSButton", "NSControl", "NSFontDescriptor", "NSBitmapImageRep", "NSImage", "NSImageRep", "NSGraphics", "NSCell"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["NSApplication", "NSWorkspace", "NSRunningApplication", "NSFont", "NSAttributedString", "NSButton", "NSControl", "NSFontDescriptor", "NSBitmapImageRep", "NSImage", "NSImageRep", "NSGraphics", "NSCell", "NSAppearance"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["NSGeometry", "NSArray", "NSAttributedString", "NSString", "NSDictionary", "NSSet", "NSValue", "NSObject", "NSError", "NSBundle", "NSDate"] }
 objc2-user-notifications = { version = "0.3.2", default-features = false, features = ["UNUserNotificationCenter", "UNNotificationRequest", "UNNotificationContent", "UNNotificationCategory", "UNNotificationAction", "UNNotificationResponse", "UNNotificationSettings", "UNNotificationSound", "UNNotificationTrigger", "UNNotification", "UNError", "std", "block2"] }
 block2 = "0.6"

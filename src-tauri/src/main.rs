@@ -16,7 +16,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use std::process::Command as Sh;
 use std::sync::{Arc, LazyLock, Mutex};
 #[cfg(target_os = "macos")]
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::time::Instant;
 
 // When the popover loses focus we hide it. A tray click on an already-open popover fires
@@ -762,7 +762,8 @@ fn main() {
                             // both sources show one decimal → key at 0.1W so the glyph tracks it
                             let wkey = if c.widget != "wstack" { 0 } else { (w7 * 10.0).round() as i64 };
                             // redraw the glyph only when something visible changes (including bolt style)
-                            let key = format!("{}-{}-{}-{}-{}-{}-{}-{}-{}-{}", l.pct.round() as i64, l.charging, l.full, c.colorize, c.widget, c.glyph_xl, lpm, c.digit_deco, c.bolt_style, wkey);
+                            let light = MENUBAR_LIGHT.load(Ordering::Relaxed);   // 메뉴바 밝기 바뀌면 아이콘 잉크도 다시 그림
+                            let key = format!("{}-{}-{}-{}-{}-{}-{}-{}-{}-{}-{}", l.pct.round() as i64, l.charging, l.full, c.colorize, c.widget, c.glyph_xl, lpm, c.digit_deco, c.bolt_style, wkey, light);
                             let icon_changed = l.ok && key != last_key;
                             if icon_changed { last_key = key.clone(); }
                             // 아이콘+타이틀을 ONE 메인스레드 작업으로 원자 갱신 — set_icon(18pt 리셋)→
@@ -770,7 +771,7 @@ fn main() {
                             // 버튼 탐색 3회 연속 실패 시(비정상) 기존 tray API 폴백.
                             if ATTR_MISS.load(Ordering::Relaxed) < 3 {
                                 let icon = if icon_changed {
-                                    Some(live::menu_icon(&l, c.colorize, &c.widget, c.glyph_xl, lpm, c.digit_deco, w7, w7_bat, c.bolt_id(), c.chg_mode(), c.small_unit))
+                                    Some(live::with_menubar_ink(light, || live::menu_icon(&l, c.colorize, &c.widget, c.glyph_xl, lpm, c.digit_deco, w7, w7_bat, c.bolt_id(), c.chg_mode(), c.small_unit)))
                                 } else { None };   // None = 아이콘 유지 (타이틀만 갱신)
                                 let t2 = title.clone();
                                 let su = c.small_unit;
@@ -779,7 +780,7 @@ fn main() {
                                 // ALWAYS Some(…): set_title(None)은 이전 텍스트를 남긴다(좀비 "9.8W")
                                 let _ = tray.set_title(Some(title.clone()));
                                 if icon_changed {
-                                    match live::menu_icon(&l, c.colorize, &c.widget, c.glyph_xl, lpm, c.digit_deco, w7, w7_bat, c.bolt_id(), c.chg_mode(), c.small_unit) {
+                                    match live::with_menubar_ink(light, || live::menu_icon(&l, c.colorize, &c.widget, c.glyph_xl, lpm, c.digit_deco, w7, w7_bat, c.bolt_id(), c.chg_mode(), c.small_unit)) {
                                         Some((rgba, w, h)) => { let _ = tray.set_icon(Some(tauri::image::Image::new_owned(rgba, w, h))); }
                                         None => { let _ = tray.set_icon(None); }   // text-only widget
                                     }
@@ -999,6 +1000,10 @@ fn grow_menu_glyph() {
 // (작은 폰트 + 음수 baselineOffset)로. Tauri set_title은 일반 문자열만 받으므로, 같은 트리 탐색으로
 // NSStatusBarButton을 찾아 setAttributedTitle을 덧씌운다(매 틱 재적용 — set_title이 되돌려도 다음
 // 틱에 복구). 버튼을 못 찾으면 일반 W 그대로 — 동작은 절대 깨지지 않는다. Must run on main thread.
+// 지금 메뉴바가 밝은지(true) — 상태 항목 버튼의 effectiveAppearance로 매 틱 갱신(set_tray_visuals).
+// macOS 26+ 메뉴바는 배경 화면 밝기에 따라 글자색을 바꾸므로 시스템 다크 모드 설정과 다를 수 있다.
+// ticker가 이 값을 아이콘 다시 그리기 키에 넣고, live::with_menubar_ink로 잉크 색을 고른다(2026-12-17).
+static MENUBAR_LIGHT: AtomicBool = AtomicBool::new(false);
 static ATTR_MISS: AtomicU8 = AtomicU8::new(0);   // 버튼 탐색 연속 실패 수 — 3회면 ticker가 평문 폴백
 
 // 트레이 아이콘+타이틀을 ONE 메인스레드 작업으로 원자적으로 갱신 — tray.set_icon(18pt로 리셋)
@@ -1026,6 +1031,7 @@ fn set_tray_visuals(icon: Option<Option<(Vec<u8>, u32, u32)>>, title: &str, smal
         return;
     };
     ATTR_MISS.store(0, Ordering::Relaxed);
+    MENUBAR_LIGHT.store(menubar_is_light(&btn), Ordering::Relaxed);
     if let Some(icon) = icon {
         match icon {
             Some((rgba, w, h)) => unsafe {
@@ -1059,6 +1065,21 @@ fn set_tray_visuals(icon: Option<Option<(Vec<u8>, u32, u32)>>, title: &str, smal
     unsafe {
         let f = btn.frame();
         for sub in btn.subviews().iter() { sub.setFrame(f); }
+    }
+}
+
+// 버튼이 실제로 그려지는 외관(밝은 메뉴바 = Aqua 계열, 어두운 메뉴바 = DarkAqua 계열). 판정
+// 불가면 false(기존 흰 잉크) — 동작이 깨지지 않는 쪽으로.
+fn menubar_is_light(btn: &objc2_app_kit::NSStatusBarButton) -> bool {
+    use objc2_app_kit::{NSAppearanceCustomization, NSAppearanceNameAqua, NSAppearanceNameDarkAqua};
+    use objc2_foundation::NSArray;
+    unsafe {
+        let ap = btn.effectiveAppearance();
+        let names = NSArray::from_slice(&[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]);
+        match ap.bestMatchFromAppearancesWithNames(&names) {
+            Some(n) => &*n == NSAppearanceNameAqua,
+            None => false,
+        }
     }
 }
 
